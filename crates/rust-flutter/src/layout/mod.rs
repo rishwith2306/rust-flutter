@@ -14,7 +14,7 @@ mod ui;
 use egui::{Id, Pos2, Rect, Vec2};
 use std::{collections::HashSet, fmt, hash::Hash};
 pub use ui::{PaintPhase, show_layout, show_layout_with_phases};
-pub(crate) use ui::{show_layout_with_input, ui_is_offstage};
+pub(crate) use ui::{show_layout_with_input, ui_is_offstage, ui_pointer_blocked};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum LayoutError {
@@ -766,6 +766,8 @@ pub struct LayoutBox {
     leaf: bool,
     paint_self: bool,
     offstage: bool,
+    ignore_pointer: bool,
+    absorb_pointer: bool,
     hit_self: bool,
     hit_behavior: Option<HitTestBehavior>,
     pub baselines: Baselines,
@@ -806,6 +808,8 @@ impl LayoutBox {
             leaf,
             paint_self: leaf,
             offstage: false,
+            ignore_pointer: false,
+            absorb_pointer: false,
             hit_self: leaf,
             hit_behavior: None,
             baselines: Baselines::NONE,

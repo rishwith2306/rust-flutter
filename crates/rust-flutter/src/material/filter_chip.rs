@@ -61,21 +61,17 @@ impl StatelessWidget for FilterChip {
         } else {
             self.label.clone()
         };
-        let font = FontId::proportional(14.0);
-        let width = context.egui().fonts_mut(|fonts| {
-            fonts
-                .layout_no_wrap(label.clone(), font.clone(), foreground)
-                .size()
-                .x
-        });
+        let font_size = super::chip_size::font_size(context);
+        let font = FontId::proportional(font_size);
+        let size_label = label.clone();
         let callback = self.on_selected.clone();
         let selected = self.selected;
-        GestureButton::new(
+        let chip = GestureButton::new(
             &self.binding,
             egui::RichText::new(label).font(font).color(foreground),
             move || callback(!selected),
         )
-        .size(egui::vec2((width + 24.0).max(64.0), 32.0))
+        .size(egui::vec2(64.0, 32.0))
         .fill(fill)
         .stroke(stroke)
         .corner_radius(egui::CornerRadius::same(8))
@@ -83,6 +79,7 @@ impl StatelessWidget for FilterChip {
         .accessibility_role(GestureSemanticRole::CheckBox)
         .accessibility_label(self.label.clone())
         .accessibility_toggled(self.selected)
-        .into_widget()
+        .into_widget();
+        super::chip_size::sized_chip(size_label, 64.0, font_size, chip)
     }
 }

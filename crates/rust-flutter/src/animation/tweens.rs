@@ -232,6 +232,57 @@ impl<T: Clone + 'static> Animatable for ConstantTween<T> {
         Ok(self.0.clone())
     }
 }
+/// Runs an existing mapping backwards, including outside the unit interval.
+pub struct ReverseTween<A: Animatable>(pub A);
+impl<A: Animatable> Animatable for ReverseTween<A> {
+    type Value = A::Value;
+    fn transform(&self, t: f32) -> Result<Self::Value, AnimationError> {
+        finite(t)?;
+        let reversed = 1.0 - t;
+        finite(reversed)?;
+        self.0.transform(reversed)
+    }
+}
+/// Interpolates integer endpoints, rounding the result to the nearest integer
+/// (ties away from zero). Out-of-range extrapolation returns an error.
+#[derive(Clone, Copy, Debug)]
+pub struct IntTween {
+    pub begin: i32,
+    pub end: i32,
+}
+impl Animatable for IntTween {
+    type Value = i32;
+    fn transform(&self, t: f32) -> Result<i32, AnimationError> {
+        finite(t)?;
+        let value = (self.begin as f64 + (self.end as f64 - self.begin as f64) * t as f64).round();
+        if value < i32::MIN as f64 || value > i32::MAX as f64 {
+            return Err(AnimationError::InvalidConfiguration(
+                "integer tween result is out of range",
+            ));
+        }
+        Ok(value as i32)
+    }
+}
+/// Integer interpolation that floors the interpolated value.
+#[derive(Clone, Copy, Debug)]
+pub struct StepTween {
+    pub begin: i32,
+    pub end: i32,
+}
+impl Animatable for StepTween {
+    type Value = i32;
+    fn transform(&self, t: f32) -> Result<i32, AnimationError> {
+        finite(t)?;
+        let offset = ((self.end as f64 - self.begin as f64) * t as f64).floor();
+        let value = self.begin as f64 + offset;
+        if value < i32::MIN as f64 || value > i32::MAX as f64 {
+            return Err(AnimationError::InvalidConfiguration(
+                "integer tween result is out of range",
+            ));
+        }
+        Ok(value as i32)
+    }
+}
 struct CurveState {
     curve: Rc<dyn ParametricCurve>,
     command: Rc<()>,
@@ -381,6 +432,27 @@ impl<T: Clone + 'static> Animatable for TweenSequence<T> {
         segment
             .mapping
             .transform(((t - segment.begin) / (segment.end - segment.begin)).clamp(0.0, 1.0) as f32)
+    }
+}
+/// A scalar sequence reflected across both the progress and value axes.
+#[derive(Clone)]
+pub struct FlippedTweenSequence(TweenSequence<f32>);
+impl FlippedTweenSequence {
+    pub fn new(items: Vec<SequenceItem<f32>>) -> Result<Self, AnimationError> {
+        Ok(Self(TweenSequence::new(items)?))
+    }
+}
+impl Animatable for FlippedTweenSequence {
+    type Value = f32;
+    fn transform(&self, t: f32) -> Result<f32, AnimationError> {
+        super::curves::progress(t)?;
+        let value = 1.0 - self.0.transform(1.0 - t)?;
+        if !value.is_finite() {
+            return Err(AnimationError::InvalidConfiguration(
+                "flipped sequence result must be finite",
+            ));
+        }
+        Ok(value)
     }
 }
 struct Inner<P: Animation<f32>, M: Animatable> {

@@ -1652,3 +1652,29 @@ rustdoc passed locally after this change. Tests were not run locally. The
 Android system font-size setting has not yet been changed in an emulator/device
 probe, and macOS accessibility scaling remains unimplemented. The CI run for
 this revision is pending.
+
+
+## Cupertino showcase and shared input binding
+
+On 2026-11-25, the Cupertino showcase was exercised on Linux under Xvfb with
+software rendering: scrolling and selecting a segment updated both segmented
+controls. Headless tests cover the shared native-host gesture binding and
+Cupertino theme and tab-bar layout. Generated applications were checked for
+desktop and the Android ARM64 target. An Android device or emulator and a macOS
+runtime were not available for this local verification.
+
+A freshly generated desktop starter was built and run under Xvfb; its counter
+updated after a focused native pointer press and release. The Linux CI smoke
+check repeats this interaction. Android CI also links a generated ARM64 library
+and checks that it exports `android_main`; that new CI check has not yet run.
+
+
+On 2026-11-25 the Material showcase was exercised on Linux under Xvfb at
+480×500: scrolling exposed its lower actions, and the tooltip-bearing action
+opened a content-sized modal bottom sheet. A headless test checks compact
+scrolling and another checks short and height-limited modal sheet layout.
+
+
+A subsequent Linux Xvfb probe confirmed that the Material dialog title and
+showcase card text render without the clipping observed in the earlier probe.
+The dialog and app-bar title typography is also covered by headless paint tests.

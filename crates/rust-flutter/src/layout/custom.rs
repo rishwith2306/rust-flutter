@@ -17,6 +17,10 @@ pub struct BoxGeometry {
     pub baselines: Baselines,
     /// Keep layout/element activity but suppress raster output and pointer hits.
     pub offstage: bool,
+    /// Exclude this box and descendants from retained pointer hit testing.
+    pub ignore_pointer: bool,
+    /// Block retained pointer hits without visiting descendants.
+    pub absorb_pointer: bool,
 }
 impl BoxGeometry {
     pub fn new(size: Vec2) -> Self {
@@ -27,6 +31,8 @@ impl BoxGeometry {
             hit_test_behavior: None,
             baselines: Baselines::NONE,
             offstage: false,
+            ignore_pointer: false,
+            absorb_pointer: false,
         }
     }
 }
@@ -298,6 +304,8 @@ impl CustomBox {
         )?;
         layout.baselines = geometry.baselines;
         layout.offstage = geometry.offstage;
+        layout.ignore_pointer = geometry.ignore_pointer;
+        layout.absorb_pointer = geometry.absorb_pointer;
         if geometry.offstage {
             layout.paint_bounds = Rect::from_min_size(Pos2::ZERO, geometry.size);
             layout.overflow = Insets::default();

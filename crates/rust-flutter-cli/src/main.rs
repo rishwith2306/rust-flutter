@@ -672,7 +672,7 @@ mod tests {
         assert!(
             fs::read_to_string(directory.join("src/main.rs"))
                 .unwrap()
-                .contains("my_app::app()")
+                .contains("my_app::app(&binding)")
         );
         assert!(
             fs::read_to_string(directory.join("src/lib.rs"))
@@ -680,9 +680,9 @@ mod tests {
                 .contains("MaterialApp::new")
         );
         assert!(
-            fs::read_to_string(directory.join("src/main.rs"))
+            fs::read_to_string(directory.join("src/lib.rs"))
                 .unwrap()
-                .contains("android_main")
+                .contains("fn android_main")
         );
         assert!(!manifest.contains("{{"));
         assert!(manifest.contains("rust-flutter-assets"));

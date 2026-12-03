@@ -88,7 +88,8 @@ unknown. This is backend-style button rendering, not Material or Cupertino.
 
 Callback-only rebuilds preserve an active tap and use the latest callback.
 Disabling the button cancels its candidates. Pointer activation requests focus;
-plain Enter/Space activates the focused enabled button once per egui frame,
+an enabled focused button draws a selection-colored outline, and plain
+Enter/Space activates the focused enabled button once per egui frame,
 including across repeated passes. Keyboard actions are independent of pointer
 arenas. Press feedback requests repaint; component changes should use queued
 StateHandle updates, as elsewhere in the retained tree.

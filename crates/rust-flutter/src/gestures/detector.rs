@@ -8,7 +8,7 @@ use crate::{
 /// with this same binding to deliver normalized egui primary-pointer input.
 #[derive(Clone)]
 pub struct GestureDetector {
-    binding: GestureBinding,
+    binding: Option<GestureBinding>,
     config: GestureTargetConfig,
     behavior: HitTestBehavior,
     sequence_key: Option<crate::egui::Id>,
@@ -23,11 +23,20 @@ impl GestureDetector {
             return Err(BindingError::Disposed);
         }
         Ok(Self {
-            binding: binding.clone(),
+            binding: Some(binding.clone()),
             config,
             behavior: HitTestBehavior::DeferToChild,
             sequence_key: None,
         })
+    }
+    /// A transparent, inactive detector that can later be updated with a binding.
+    pub fn passive() -> Self {
+        Self {
+            binding: None,
+            config: GestureTargetConfig::default(),
+            behavior: HitTestBehavior::DeferToChild,
+            sequence_key: None,
+        }
     }
     pub fn behavior(mut self, behavior: HitTestBehavior) -> Self {
         self.behavior = behavior;
@@ -43,7 +52,7 @@ impl GestureDetector {
     }
 }
 pub struct GestureDetectorRenderBox {
-    binding: GestureBinding,
+    binding: Option<GestureBinding>,
     target: Option<GestureTarget>,
     behavior: HitTestBehavior,
     sequence_key: Option<crate::egui::Id>,
@@ -52,15 +61,25 @@ pub struct GestureDetectorRenderBox {
 impl GestureDetectorRenderBox {
     fn configure(&mut self, config: &GestureDetector, ctx: &RenderContext) {
         self.behavior = config.behavior;
-        if !self.binding.same_source(&config.binding) || self.sequence_key != config.sequence_key {
+        let same_binding = match (&self.binding, &config.binding) {
+            (Some(a), Some(b)) => a.same_source(b),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same_binding || self.sequence_key != config.sequence_key {
             self.target = None;
             self.binding = config.binding.clone();
             self.sequence_key = config.sequence_key;
         }
+        let Some(binding) = &self.binding else {
+            self.target = None;
+            self.error = None;
+            return;
+        };
         let result = if let Some(target) = &self.target {
             target.update(config.config.clone())
         } else {
-            self.binding
+            binding
                 .register_target(
                     crate::egui::Id::new(ctx.element_id()),
                     config.config.clone(),
@@ -75,7 +94,10 @@ impl GestureDetectorRenderBox {
                 "GestureDetector requires one child",
             ));
         }
-        if self.error.is_some() || !self.target.as_ref().is_some_and(GestureTarget::is_active) {
+        if self.error.is_some()
+            || (self.binding.is_some()
+                && !self.target.as_ref().is_some_and(GestureTarget::is_active))
+        {
             return Err(LayoutError::InvalidConfiguration(
                 "GestureDetector target registration is unavailable",
             ));

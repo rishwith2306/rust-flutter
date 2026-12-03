@@ -71,6 +71,13 @@ interleaved child painting, transforms, specialized hit-test
 paths and semantics remain work to implement. egui controls placed in a box's UI
 retain their ordinary input handling.
 
+`RenderBox::prepare_input` receives its current placed rectangle in the egui
+UI layer's logical coordinates before a shown tree dispatches pointer input.
+It runs on each show, including the first frame and after a move or resize; dry
+queries and layout alone do not invoke it. Offstage subtrees are skipped. Use it
+to refresh geometry needed by gesture callbacks, not to change the layout that
+has already been computed for that pass.
+
 ## Lifecycle and inherited data
 
 Mount calls `create_render_object`, then `RenderBox::attach`. An initial

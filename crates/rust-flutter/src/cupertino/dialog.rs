@@ -4,7 +4,7 @@ use crate::{
     egui::{self, Color32, Stroke, Vec2},
     element::{FlexItem, FlexStyle, Widget},
     gestures::{GestureBinding, GestureButton},
-    layout::{Axis, BoxConstraints, CrossAxisAlignment, Insets},
+    layout::{Axis, BoxConstraints, CrossAxisAlignment, Insets, MainAxisSize},
     text::{DefaultTextStyle, TextStyle},
 };
 use std::rc::Rc;
@@ -111,6 +111,7 @@ impl CupertinoAlertDialog {
             }
         }
         let mut style = FlexStyle::new(Axis::Vertical);
+        style.main_size = MainAxisSize::Min;
         style.cross_alignment = CrossAxisAlignment::Stretch;
         let background = match self.theme.brightness {
             Brightness::Light => Color32::from_rgb(250, 250, 250),

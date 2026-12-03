@@ -173,11 +173,12 @@ impl StatelessWidget for CupertinoTabBarView {
             .expect("finite Cupertino tab bar height is validated");
         let mut column_style = FlexStyle::new(Axis::Vertical);
         column_style.cross_alignment = CrossAxisAlignment::Stretch;
+        column_style.main_size = crate::layout::MainAxisSize::Min;
         DecoratedBox::new(BoxDecoration::solid(background)).into_widget(Widget::flex(
             column_style,
             vec![
                 FlexItem::fixed(separator),
-                FlexItem::expanded(Widget::constrained(height, row), 1),
+                FlexItem::fixed(Widget::constrained(height, row)),
             ],
         ))
     }

@@ -1,5 +1,11 @@
 use super::*;
 const OFFSTAGE_TAG: &str = "rust-flutter-offstage";
+const POINTER_BLOCKED_TAG: &str = "rust-flutter-pointer-blocked";
+pub(crate) fn ui_pointer_blocked(ui: &egui::Ui) -> bool {
+    ui.stack()
+        .iter()
+        .any(|entry| entry.tags().contains(POINTER_BLOCKED_TAG))
+}
 pub(crate) fn ui_is_offstage(ui: &egui::Ui) -> bool {
     ui.stack()
         .iter()
@@ -51,7 +57,7 @@ pub(crate) fn show_layout_with_input(
         layout,
         rect.min,
         ui.clip_rect(),
-        ui_is_offstage(ui),
+        (ui_is_offstage(ui), ui_pointer_blocked(ui)),
         &mut render,
     );
     response
@@ -62,11 +68,12 @@ fn visit(
     layout: &LayoutBox,
     origin: Pos2,
     inherited_clip: Rect,
-    inherited_offstage: bool,
+    inherited: (bool, bool),
     render: &mut impl FnMut(Id, PaintPhase, &mut egui::Ui),
 ) {
     let rect = Rect::from_min_size(origin, layout.size);
-    let offstage = inherited_offstage || layout.offstage;
+    let offstage = inherited.0 || layout.offstage;
+    let pointer_blocked = inherited.1 || layout.ignore_pointer || layout.absorb_pointer;
     let clip = if offstage {
         Rect::NOTHING
     } else if layout.clip == Clip::HardEdge {
@@ -78,6 +85,9 @@ fn visit(
         let mut info = egui::UiStackInfo::default();
         if offstage {
             info = info.with_tag(OFFSTAGE_TAG);
+        }
+        if pointer_blocked {
+            info = info.with_tag(POINTER_BLOCKED_TAG);
         }
         let mut child = ui.new_child(
             egui::UiBuilder::new()
@@ -109,7 +119,7 @@ fn visit(
             &child.layout,
             origin + child.offset,
             clip,
-            offstage,
+            (offstage, pointer_blocked),
             render,
         );
     }

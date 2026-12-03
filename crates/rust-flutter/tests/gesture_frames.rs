@@ -805,3 +805,157 @@ fn backend_modal_gate_cancels_captured_targets_below_it() {
     assert_eq!(*log.borrow(), vec!["under down", "under cancel"]);
     assert_eq!(b.active_pointers(), 0);
 }
+
+#[test]
+fn pointer_wrappers_control_hits_across_overlapping_roots() {
+    for absorb in [false, true] {
+        let ctx = egui::Context::default();
+        let binding = GestureBinding::new();
+        let log = Log::default();
+        let front = detector(&binding, &log, "front", false, false);
+        let front = if absorb {
+            Widget::absorb_pointer(true, front)
+        } else {
+            Widget::ignore_pointer(true, front)
+        };
+        let mut trees = [
+            ElementTree::new(&ctx, detector(&binding, &log, "back", false, false)).unwrap(),
+            ElementTree::new(&ctx, front).unwrap(),
+        ];
+        frame(
+            &ctx,
+            &binding,
+            &mut trees,
+            &[place(0, 10.0), place(1, 10.0)],
+            vec![mouse(20.0, 20.0, true), mouse(20.0, 20.0, false)],
+            0.0,
+        );
+        assert_eq!(
+            *log.borrow(),
+            if absorb {
+                vec![]
+            } else {
+                vec!["back down", "back tap"]
+            }
+        );
+    }
+}
+
+#[test]
+fn blocked_nested_root_cannot_bypass_parent_hit_policy() {
+    let ctx = egui::Context::default();
+    let binding = GestureBinding::new();
+    let log = Log::default();
+    let mut tree =
+        ElementTree::new(&ctx, detector(&binding, &log, "nested", false, false)).unwrap();
+    let _ = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 240.0))),
+            events: vec![mouse(20.0, 20.0, true), mouse(20.0, 20.0, false)],
+            ..Default::default()
+        },
+        |ctx| {
+            let mut frame = binding.begin_egui_frame(ctx).unwrap();
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let mut nested = ui.new_child(
+                    egui::UiBuilder::new()
+                        .ui_stack_info(
+                            egui::UiStackInfo::default().with_tag("rust-flutter-pointer-blocked"),
+                        )
+                        .max_rect(Rect::from_min_size(pos2(10.0, 10.0), vec2(100.0, 60.0))),
+                );
+                tree.show_in_gesture_frame(
+                    &mut nested,
+                    BoxConstraints::loose(vec2(100.0, 60.0)).unwrap(),
+                    &mut frame,
+                )
+                .unwrap();
+            });
+            assert!(frame.finish().unwrap().failures.is_empty());
+        },
+    );
+    assert!(log.borrow().is_empty());
+}
+
+#[test]
+fn single_root_adapter_respects_blocked_ancestor() {
+    let ctx = egui::Context::default();
+    let binding = GestureBinding::new();
+    let log = Log::default();
+    let mut tree =
+        ElementTree::new(&ctx, detector(&binding, &log, "nested", false, false)).unwrap();
+    let _ = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 240.0))),
+            events: vec![mouse(20.0, 20.0, true), mouse(20.0, 20.0, false)],
+            ..Default::default()
+        },
+        |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let mut nested = ui.new_child(
+                    egui::UiBuilder::new()
+                        .ui_stack_info(
+                            egui::UiStackInfo::default().with_tag("rust-flutter-pointer-blocked"),
+                        )
+                        .max_rect(Rect::from_min_size(pos2(10.0, 10.0), vec2(100.0, 60.0))),
+                );
+                tree.show_with_gestures(
+                    &mut nested,
+                    BoxConstraints::loose(vec2(100.0, 60.0)).unwrap(),
+                    &binding,
+                )
+                .unwrap();
+            });
+        },
+    );
+    assert!(log.borrow().is_empty());
+}
+
+#[test]
+fn blocking_nested_root_cancels_its_existing_capture_and_allows_reuse() {
+    let ctx = egui::Context::default();
+    let binding = GestureBinding::new();
+    let log = Log::default();
+    let mut tree =
+        ElementTree::new(&ctx, detector(&binding, &log, "nested", false, false)).unwrap();
+    let mut run = |blocked, events| {
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 240.0))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                let mut frame = binding.begin_egui_frame(ctx).unwrap();
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let mut info = egui::UiStackInfo::default();
+                    if blocked {
+                        info = info.with_tag("rust-flutter-pointer-blocked");
+                    }
+                    let mut nested = ui.new_child(
+                        egui::UiBuilder::new()
+                            .ui_stack_info(info)
+                            .max_rect(Rect::from_min_size(pos2(10.0, 10.0), vec2(100.0, 60.0))),
+                    );
+                    tree.show_in_gesture_frame(
+                        &mut nested,
+                        BoxConstraints::loose(vec2(100.0, 60.0)).unwrap(),
+                        &mut frame,
+                    )
+                    .unwrap();
+                });
+                assert!(frame.finish().unwrap().failures.is_empty());
+            },
+        );
+    };
+    run(false, vec![mouse(20.0, 20.0, true)]);
+    run(true, vec![mouse(20.0, 20.0, false)]);
+    run(
+        false,
+        vec![mouse(20.0, 20.0, true), mouse(20.0, 20.0, false)],
+    );
+    assert_eq!(
+        *log.borrow(),
+        vec!["nested down", "nested cancel", "nested down", "nested tap"]
+    );
+}

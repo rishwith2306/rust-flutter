@@ -126,7 +126,8 @@ impl Card {
             }
             semantics.into_widget(visual)
         } else {
-            card
+            Semantics::new(egui::accesskit::Role::GenericContainer)
+                .into_widget(GestureDetector::passive().into_widget(card))
         };
         Ok(interactive)
     }

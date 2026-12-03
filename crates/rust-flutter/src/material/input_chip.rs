@@ -1,9 +1,11 @@
 use super::{ChipThemeData, ThemeData};
 use crate::{
     egui::{self, FontId, Stroke},
-    element::{BuildContext, FlexItem, FlexStyle, StatelessWidget, Tooltip, Widget},
+    element::{
+        BuildContext, Directionality, FlexItem, FlexStyle, StatelessWidget, Tooltip, Widget,
+    },
     gestures::{GestureBinding, GestureButton, GestureSemanticRole},
-    layout::{Axis, CrossAxisAlignment},
+    layout::{Axis, CrossAxisAlignment, MainAxisSize},
 };
 use std::rc::Rc;
 
@@ -18,6 +20,7 @@ pub struct InputChip {
     on_pressed: Option<Rc<dyn Fn()>>,
     on_deleted: Option<Rc<dyn Fn()>>,
     delete_tooltip: Option<String>,
+    delete_semantics_label: Option<String>,
 }
 
 impl InputChip {
@@ -32,6 +35,7 @@ impl InputChip {
             on_pressed: None,
             on_deleted: None,
             delete_tooltip: None,
+            delete_semantics_label: None,
         }
     }
 
@@ -68,6 +72,13 @@ impl InputChip {
         self
     }
 
+    /// Overrides the delete action's accessible name. Blank names use the default
+    /// `Remove {label}`. Supply a localized name when appropriate.
+    pub fn delete_semantics_label(mut self, label: impl Into<String>) -> Self {
+        self.delete_semantics_label = Some(label.into());
+        self
+    }
+
     pub fn into_widget(self) -> Widget {
         Widget::stateless(self)
     }
@@ -89,13 +100,9 @@ impl StatelessWidget for InputChip {
         } else {
             self.label.clone()
         };
-        let font = FontId::proportional(14.0);
-        let width = context.egui().fonts_mut(|fonts| {
-            fonts
-                .layout_no_wrap(label.clone(), font.clone(), foreground)
-                .size()
-                .x
-        });
+        let font_size = super::chip_size::font_size(context);
+        let font = FontId::proportional(font_size);
+        let size_label = label.clone();
         let on_selected = self.on_selected.clone();
         let on_pressed = self.on_pressed.clone();
         let selected = self.selected;
@@ -115,12 +122,12 @@ impl StatelessWidget for InputChip {
                 }
             },
         )
-        .size(egui::vec2((width + 24.0).max(64.0), 32.0))
+        .size(egui::vec2(64.0, 32.0))
         .fill(chip_fill)
         .stroke(stroke)
         .corner_radius(egui::CornerRadius::same(8))
         .enabled(self.enabled && (self.on_selected.is_some() || self.on_pressed.is_some()));
-        let main = if self.on_selected.is_some() {
+        let mut main = if self.on_selected.is_some() {
             main.accessibility_role(GestureSemanticRole::CheckBox)
                 .accessibility_label(self.label.clone())
                 .accessibility_toggled(self.selected)
@@ -129,34 +136,47 @@ impl StatelessWidget for InputChip {
                 .accessibility_label(self.label.clone())
         } else {
             main.accessibility_label(self.label.clone())
+        };
+        if let Some(hint) = &self.tooltip
+            && hint != &self.label
+        {
+            main = main.accessibility_hint(hint.clone());
         }
-        .into_widget();
+        let main = main.into_widget();
+        let main = super::chip_size::sized_chip(size_label, 64.0, font_size, main);
 
         let mut style = FlexStyle::new(Axis::Horizontal);
+        style.main_size = MainAxisSize::Min;
         style.cross_alignment = CrossAxisAlignment::Center;
         style.spacing = 0.0;
         let row = if let Some(on_deleted) = &self.on_deleted {
+            style.text_direction = Directionality::of(context)
+                .expect("Material input chip resolves direction during build");
             let on_deleted = on_deleted.clone();
-            let remove = GestureButton::new(&self.binding, "×", move || on_deleted())
+            let mut remove = GestureButton::new(&self.binding, "×", move || on_deleted())
                 .size(egui::vec2(28.0, 32.0))
                 .fill(chip_fill)
                 .stroke(Stroke::new(1.0_f32, outline))
                 .corner_radius(egui::CornerRadius::same(8))
                 .enabled(self.enabled)
                 .accessibility_role(GestureSemanticRole::Button)
-                .accessibility_label(format!("Remove {}", self.label))
-                .into_widget();
-            let remove = match &self.delete_tooltip {
-                Some(message) => Tooltip::new(remove, message.clone()).into_widget(),
-                None => remove,
-            };
+                .accessibility_label(
+                    self.delete_semantics_label
+                        .as_ref()
+                        .filter(|label| !label.trim().is_empty())
+                        .cloned()
+                        .unwrap_or_else(|| format!("Remove {}", self.label)),
+                );
+            if let Some(hint) = &self.delete_tooltip {
+                remove = remove.accessibility_hint(hint.clone());
+            }
+            let remove = remove.into_widget();
+            let remove =
+                Tooltip::new(remove, self.delete_tooltip.clone().unwrap_or_default()).into_widget();
             Widget::flex(style, vec![FlexItem::fixed(main), FlexItem::fixed(remove)])
         } else {
             main
         };
-        match &self.tooltip {
-            Some(message) => Tooltip::new(row, message.clone()).into_widget(),
-            None => row,
-        }
+        Tooltip::new(row, self.tooltip.clone().unwrap_or_default()).into_widget()
     }
 }

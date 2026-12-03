@@ -45,6 +45,8 @@ jobs:
         run: |
           cargo build -p rust-flutter-gallery --locked
           python3 scripts/desktop-smoke.py
+          cargo build --manifest-path "$RUNNER_TEMP/generated-app/Cargo.toml"
+          python3 scripts/generated-starter-smoke.py "$RUNNER_TEMP/generated-app/target/debug/generated-app" generated-app
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux' && always()
         with:
@@ -72,6 +74,15 @@ jobs:
           cargo build -p rust-flutter-cupertino-example --lib --target aarch64-linux-android --locked
           cargo build -p rust-flutter-material-example --lib --target aarch64-linux-android --locked
           cargo clippy -p rust-flutter --target aarch64-linux-android --locked -- -D warnings
+      - name: Link generated Android application and verify its entry point
+        shell: bash
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          cargo run -p rust-flutter-cli --locked -- create "$RUNNER_TEMP/generated-android" --framework-path "$GITHUB_WORKSPACE"
+          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --manifest-path "$RUNNER_TEMP/generated-android/Cargo.toml" --lib --target aarch64-linux-android
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only target/aarch64-linux-android/debug/libgenerated_android.so > "$RUNNER_TEMP/generated-android-symbols.txt"
+          grep -Eq '[[:space:]]android_main$' "$RUNNER_TEMP/generated-android-symbols.txt"
   android-runtime:
     runs-on: ubuntu-latest
     timeout-minutes: 40

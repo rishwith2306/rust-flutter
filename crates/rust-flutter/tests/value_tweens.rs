@@ -28,6 +28,62 @@ fn close(a: f32, b: f32) {
     assert!((a - b).abs() < 1e-5, "{a} != {b}");
 }
 #[test]
+fn flipped_sequence_reflects_progress_and_output_with_weighted_sections() {
+    let sequence = FlippedTweenSequence::new(vec![
+        SequenceItem::new(ValueTween::new(0.0_f32, 0.2).unwrap(), 1.0).unwrap(),
+        SequenceItem::new(ValueTween::new(0.2_f32, 1.0).unwrap(), 3.0).unwrap(),
+    ])
+    .unwrap();
+    close(sequence.transform(0.0).unwrap(), 0.0);
+    close(sequence.transform(0.75).unwrap(), 0.8);
+    close(sequence.transform(1.0).unwrap(), 1.0);
+    assert!(sequence.transform(-0.1).is_err());
+    assert!(sequence.transform(f32::NAN).is_err());
+}
+#[test]
+fn step_tween_floors_offset_for_both_directions_and_checks_range() {
+    let rising = StepTween { begin: -2, end: 1 };
+    let falling = StepTween { begin: 1, end: -2 };
+    assert_eq!(rising.transform(0.5).unwrap(), -1);
+    assert_eq!(falling.transform(0.5).unwrap(), -1);
+    assert_eq!(falling.transform(1.0).unwrap(), -2);
+    assert_eq!(rising.transform(-0.5).unwrap(), -4);
+    assert!(rising.transform(f32::NAN).is_err());
+    assert!(
+        StepTween {
+            begin: i32::MIN,
+            end: i32::MAX
+        }
+        .transform(2.0)
+        .is_err()
+    );
+}
+#[test]
+fn reverse_tween_reverses_and_extrapolates_the_wrapped_mapping() {
+    let tween = ReverseTween(ValueTween::new(10.0_f32, 20.0).unwrap());
+    close(tween.transform(0.0).unwrap(), 20.0);
+    close(tween.transform(1.0).unwrap(), 10.0);
+    close(tween.transform(1.5).unwrap(), 5.0);
+    assert!(tween.transform(f32::NAN).is_err());
+    let (_, source) = controller(0.25);
+    close(tween.animate(source).unwrap().try_value().unwrap(), 17.5);
+}
+#[test]
+fn integer_tween_rounds_signed_values_and_checks_extrapolation() {
+    let tween = IntTween { begin: -2, end: 1 };
+    assert_eq!(tween.transform(0.5).unwrap(), -1);
+    assert_eq!(IntTween { begin: 2, end: -1 }.transform(0.5).unwrap(), 1);
+    assert_eq!(tween.transform(1.5).unwrap(), 3);
+    assert!(tween.transform(f32::INFINITY).is_err());
+    let extremes = IntTween {
+        begin: i32::MIN,
+        end: i32::MAX,
+    };
+    assert_eq!(extremes.transform(0.0).unwrap(), i32::MIN);
+    assert_eq!(extremes.transform(1.0).unwrap(), i32::MAX);
+    assert!(extremes.transform(2.0).is_err());
+}
+#[test]
 fn typed_tweens_preserve_exact_endpoints_and_extrapolate_finite_scalars_and_geometry() {
     let scalar = ValueTween::new(-f32::MAX, f32::MAX).unwrap();
     assert_eq!(scalar.transform(0.0).unwrap(), -f32::MAX);

@@ -52,10 +52,13 @@ impl StatelessWidget for ButtonWidget {
                 egui::Stroke::NONE,
             ),
         };
+        let font_size = super::chip_size::font_size(context);
         let callback = self.on_pressed.clone();
         let button = GestureButton::new(
             &self.binding,
-            egui::RichText::new(self.label.clone()).color(foreground),
+            egui::RichText::new(self.label.clone())
+                .font(egui::FontId::proportional(font_size))
+                .color(foreground),
             move || callback(),
         )
         .size(self.size)
@@ -63,13 +66,14 @@ impl StatelessWidget for ButtonWidget {
         .accessibility_role(GestureSemanticRole::Button)
         .accessibility_label(self.label.clone())
         .stroke(stroke)
-        .corner_radius(egui::CornerRadius::same(20));
-        let button = if matches!(self.variant, Variant::Text) {
-            button
-        } else {
-            button.fill(fill)
-        };
-        button.into_widget()
+        .corner_radius(egui::CornerRadius::same(20))
+        .fill(fill);
+        super::chip_size::sized_control(
+            self.label.clone(),
+            self.size,
+            font_size,
+            button.into_widget(),
+        )
     }
 }
 
@@ -99,6 +103,7 @@ macro_rules! material_button {
                 self
             }
 
+            /// Set the preferred minimum size; parent constraints still apply.
             pub fn size(mut self, size: Vec2) -> Self {
                 self.0.size = size;
                 self

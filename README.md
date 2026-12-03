@@ -149,6 +149,24 @@ the inherited theme and supports `NavigatorController` views and named route
 tables; system theme selection and other Material app services remain
 incomplete.
 
+Arena-backed controls and retained scroll views need the same `GestureBinding`
+in the tree and the host. Use `WidgetApplication` when building such a tree:
+
+```rust
+use rust_flutter::{element::Widget, gestures::{GestureBinding, GestureButton}, WidgetApplication};
+
+fn main() -> Result<(), rust_flutter::Error> {
+    let binding = GestureBinding::new();
+    let root: Widget = GestureButton::new(&binding, "Continue", || {}).into_widget();
+    rust_flutter::run("Gesture app", WidgetApplication::with_binding(root, binding))
+}
+```
+
+On Android pass the same `WidgetApplication` to `run_android`. The convenience
+`run_widget` functions create their own binding, so use `WidgetApplication` when
+the tree was built with an explicit one. `with_back_handler` adds native Back
+handling, and `run_with_options_and_services` accepts custom services.
+
 Generated apps include the required renderer override. Existing/manual consumers
 should follow [renderer patch setup](docs/renderer-patches.md); Cargo only honors
 patches at the application workspace root.

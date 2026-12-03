@@ -14,6 +14,7 @@ use std::rc::Rc;
 pub struct Semantics {
     role: accesskit::Role,
     label: Option<String>,
+    hint: Option<String>,
     value: Option<String>,
     enabled: bool,
     selected: Option<bool>,
@@ -29,6 +30,7 @@ impl Semantics {
         Self {
             role,
             label: None,
+            hint: None,
             value: None,
             enabled: true,
             selected: None,
@@ -50,6 +52,12 @@ impl Semantics {
         self
     }
 
+    /// Additional screen-reader guidance, separate from the accessible name.
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
@@ -65,7 +73,9 @@ impl Semantics {
         self
     }
 
-    /// Exclude this node and its descendants from accessibility and hit testing.
+    /// Mark this node hidden in accessibility metadata. This does not suppress
+    /// painting, pointer hit testing, or callbacks; use an input/visibility
+    /// widget when those behaviors are required.
     pub fn hidden(mut self, hidden: bool) -> Self {
         self.hidden = hidden;
         self
@@ -186,6 +196,9 @@ impl RenderBox for SemanticsRenderBox {
             if let Some(label) = &self.config.label {
                 node.set_label(label.clone());
             }
+            if let Some(hint) = &self.config.hint {
+                node.set_description(hint.clone());
+            }
             if let Some(value) = &self.config.value {
                 node.set_value(value.clone());
             }
@@ -209,11 +222,17 @@ impl RenderBox for SemanticsRenderBox {
             if let Some(heading_level) = self.config.heading_level {
                 node.set_level(heading_level);
             }
-            if self.config.enabled && self.config.on_click.is_some() {
+            if self.config.enabled
+                && self.config.on_click.is_some()
+                && !crate::layout::ui_pointer_blocked(ui)
+            {
                 node.add_action(accesskit::Action::Click);
             }
         });
-        if !self.config.enabled || self.config.on_click.is_none() {
+        if !self.config.enabled
+            || self.config.on_click.is_none()
+            || crate::layout::ui_pointer_blocked(ui)
+        {
             return;
         }
         let mut activate = false;

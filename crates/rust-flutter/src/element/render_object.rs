@@ -20,6 +20,8 @@ use std::{
     },
 };
 
+pub(super) type InputPlacement = Rc<RefCell<dyn FnMut(egui::Rect)>>;
+
 pub(super) struct Pipeline {
     revision: AtomicU64,
     layout_builds: Mutex<Vec<LayoutBuild>>,
@@ -175,6 +177,9 @@ pub trait RenderBox: 'static {
         ctx: &RenderContext,
     ) -> Result<BoxGeometry, LayoutError>;
     fn paint(&mut self, _ui: &mut egui::Ui, _ctx: &RenderContext) {}
+    /// Called with the current placed rectangle in the UI layer's coordinates
+    /// before pointer input is dispatched. Not called for offstage subtrees.
+    fn prepare_input(&mut self, _rect: egui::Rect, _ctx: &RenderContext) {}
     /// Paint above all placed descendants using the same box Ui and clip.
     fn paint_foreground(&mut self, _ui: &mut egui::Ui, _ctx: &RenderContext) {}
     fn detach(&mut self) {}
@@ -193,6 +198,7 @@ pub(super) trait MountedRender {
     fn layout(&self) -> CustomBox;
     fn paint(&self) -> Paint;
     fn paint_foreground(&self) -> Paint;
+    fn input_placement(&self) -> InputPlacement;
 }
 pub(super) struct RenderWidget<W: RenderObjectWidget>(pub W);
 struct Instance<W: RenderObjectWidget> {
@@ -208,6 +214,7 @@ struct Mounted<W: RenderObjectWidget> {
     layout: CustomBox,
     paint: Paint,
     foreground: Paint,
+    input_placement: InputPlacement,
 }
 struct Adapter<W: RenderObjectWidget>(Rc<RefCell<Instance<W>>>);
 impl<W: RenderObjectWidget> CustomBoxLayout for Adapter<W> {
@@ -297,8 +304,15 @@ impl<W: RenderObjectWidget> RenderDescription for RenderWidget<W> {
             let context = instance.context.clone();
             instance.object.paint_foreground(ui, &context);
         }));
+        let input_instance = instance.clone();
+        let input_placement: InputPlacement = Rc::new(RefCell::new(move |rect| {
+            let mut instance = input_instance.borrow_mut();
+            let context = instance.context.clone();
+            instance.object.prepare_input(rect, &context);
+        }));
         Box::new(Mounted {
             foreground,
+            input_placement,
             layout: CustomBox::new(Adapter(instance.clone())),
             instance,
             paint,
@@ -342,6 +356,9 @@ impl<W: RenderObjectWidget> MountedRender for Mounted<W> {
     }
     fn paint_foreground(&self) -> Paint {
         self.foreground.clone()
+    }
+    fn input_placement(&self) -> InputPlacement {
+        self.input_placement.clone()
     }
 }
 impl<W: RenderObjectWidget> Drop for Mounted<W> {

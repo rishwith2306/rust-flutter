@@ -36,7 +36,10 @@ let _ = ctx.end_pass();
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-`Text::new("Hello")` is the plain-text equivalent. Public Text fields override
+`Text::new("Hello")` is the plain-text equivalent. Use
+`Text::new("ETA").semantics_label("Estimated arrival time")` to provide a
+screen-reader name without changing the visible text. Removing the override
+restores the concatenated text spans as the accessible name. Public Text fields override
 inherited defaults. `style` overrides individual format properties; `align`,
 `soft_wrap`, `overflow` and `scale` use optional overrides. `line_limit` is
 `LineLimit::Inherit` by default. `Unlimited` explicitly removes an inherited

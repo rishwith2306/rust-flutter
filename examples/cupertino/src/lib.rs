@@ -4,9 +4,10 @@ use rust_flutter::{
         CupertinoAlertDialog, CupertinoApp, CupertinoButton, CupertinoDialogAction,
         CupertinoListSection, CupertinoListTile, CupertinoModalPopup,
         CupertinoModalPopupController, CupertinoNavigationBar, CupertinoPageScaffold,
-        CupertinoSegment, CupertinoSegmentedControl, CupertinoSlider, CupertinoSwitch,
-        CupertinoTabDestination, CupertinoTabNavigationController, CupertinoTabScaffold,
-        CupertinoTextField, CupertinoThemeData,
+        CupertinoSegment, CupertinoSegmentedControl, CupertinoSlider, CupertinoSlidingSegment,
+        CupertinoSlidingSegmentedControl, CupertinoSwitch, CupertinoTabDestination,
+        CupertinoTabNavigationController, CupertinoTabScaffold, CupertinoTextField,
+        CupertinoThemeData,
     },
     element::{FlexItem, FlexStyle, State, StateContext, StatefulWidget, Widget},
     gestures::GestureBinding,
@@ -22,6 +23,13 @@ pub fn showcase() -> Widget {
 
 /// Create the showcase and a native-back callback that dismisses its open popup.
 pub fn showcase_with_back_handler() -> (Widget, impl Fn() -> bool + 'static) {
+    let (root, _, on_back) = showcase_with_binding_and_back_handler();
+    (root, on_back)
+}
+
+/// Create the showcase together with its gesture binding and back handler.
+pub fn showcase_with_binding_and_back_handler()
+-> (Widget, GestureBinding, impl Fn() -> bool + 'static) {
     let binding = GestureBinding::new();
     let theme = CupertinoThemeData::default();
     let page_binding = binding.clone();
@@ -62,7 +70,7 @@ pub fn showcase_with_back_handler() -> (Widget, impl Fn() -> bool + 'static) {
         let _keep_route_handler = &route_back;
         back_dispatcher.dispatch()
     };
-    (root, on_back)
+    (root, binding, on_back)
 }
 
 fn showcase_tabs(
@@ -313,6 +321,24 @@ impl State<ControlsPage> for ControlsState {
         .expect("valid example segments")
         .into_widget()
         .expect("valid example segmented control");
+        let sliding_segments = CupertinoSlidingSegmentedControl::new(
+            &widget.binding,
+            vec![
+                CupertinoSlidingSegment::new("day", "Day"),
+                CupertinoSlidingSegment::new("week", "Week"),
+                CupertinoSlidingSegment::new("month", "Month"),
+            ],
+            self.segment,
+            {
+                let handle = handle.clone();
+                move |segment| {
+                    let _ = handle.update(move |state| state.segment = segment);
+                }
+            },
+        )
+        .expect("valid example sliding segments")
+        .into_widget()
+        .expect("valid example sliding segmented control");
         let privacy = CupertinoListTile::new(&widget.binding, Text::new("Privacy").into_widget())
             .subtitle(Text::new("Permissions and tracking").into_widget())
             .trailing(Text::new("›").into_widget())
@@ -371,6 +397,10 @@ impl State<ControlsPage> for ControlsState {
                     FlexItem::fixed(slider),
                     FlexItem::fixed(Text::new(format!("Slider: {:.1}", self.slider)).into_widget()),
                     FlexItem::fixed(segments),
+                    FlexItem::fixed(
+                        Text::new("Drag or use arrow keys to change the range").into_widget(),
+                    ),
+                    FlexItem::fixed(sliding_segments),
                     FlexItem::fixed(Text::new(format!("Range: {}", self.segment)).into_widget()),
                     FlexItem::fixed(button),
                     FlexItem::fixed(loading),
@@ -391,15 +421,14 @@ impl State<ControlsPage> for ControlsState {
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: rust_flutter::AndroidApp) {
-    let (root, on_back) = showcase_with_back_handler();
-    rust_flutter::run_widget_with_options_and_back(
+    let (root, binding, on_back) = showcase_with_binding_and_back_handler();
+    rust_flutter::run_with_options(
         "Rust Flutter Cupertino Showcase",
         rust_flutter::NativeOptions {
             android_app: Some(app),
             ..rust_flutter::native_options(rust_flutter::GraphicsBackend::Gles)
         },
-        root,
-        on_back,
+        rust_flutter::WidgetApplication::with_binding(root, binding).with_back_handler(on_back),
     )
     .expect("Android Cupertino showcase failed");
 }

@@ -101,7 +101,8 @@ A font-generation signal and precise per-child dependencies remain future work.
 `tests/paragraphs.rs` covers constraints, wrapping, explicit newlines, UTF-8 styled
 runs, line limits/ellipsis, overflow clips, dry/actual agreement, intrinsic widths
 and heights, text alignment, recoverable invalid configurations, query/paint
-separation, and a font-family change beneath a cached custom ancestor.
+separation, a font-family change beneath a cached custom ancestor, and retained
+accessibility labels containing all rich spans even when visually ellipsized.
 The native gallery's mixed-size baseline fixture now uses Paragraph widgets and
 positioned background boxes. The Linux and Android smoke probes inspect the
 resulting font boxes and reference baseline in actual screenshots.

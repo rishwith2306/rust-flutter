@@ -139,6 +139,8 @@ pub fn run_with_options_and_services<A: Application>(
 ///
 /// The tree is created once and kept mounted across frames. Use
 /// [`material::MaterialApp`] to provide app-level Material theme data.
+/// For arena-backed widgets constructed with a [`gestures::GestureBinding`],
+/// run [`WidgetApplication::with_binding`] with that same binding instead.
 pub fn run_widget_with_options(
     title: &str,
     options: NativeOptions,
@@ -321,7 +323,9 @@ pub fn run_widget_android_with_back_handler_and_services(
     )
 }
 
-struct WidgetApplication {
+/// Retained widget host. Supply the same binding used by the tree's gesture
+/// controls, then run it with [`run_with_options`] or a platform runner.
+pub struct WidgetApplication {
     root: Option<element::Widget>,
     tree: Option<element::ElementTree>,
     gestures: gestures::GestureBinding,
@@ -331,13 +335,26 @@ struct WidgetApplication {
 
 impl WidgetApplication {
     fn new(root: element::Widget, on_back: Option<std::rc::Rc<dyn Fn() -> bool>>) -> Self {
+        let mut app = Self::with_binding(root, gestures::GestureBinding::new());
+        app.on_back = on_back;
+        app
+    }
+
+    /// Create a host that dispatches pointer and scroll input through `binding`.
+    pub fn with_binding(root: element::Widget, binding: gestures::GestureBinding) -> Self {
         Self {
             root: Some(root),
             tree: None,
-            gestures: gestures::GestureBinding::new(),
+            gestures: binding,
             startup_error: None,
-            on_back,
+            on_back: None,
         }
+    }
+
+    /// Install a handler that returns true when native back is consumed.
+    pub fn with_back_handler(mut self, handler: impl Fn() -> bool + 'static) -> Self {
+        self.on_back = Some(std::rc::Rc::new(handler));
+        self
     }
 }
 

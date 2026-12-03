@@ -155,3 +155,97 @@ fn native_events_work_without_a_surface_and_destroy_is_terminal() {
     assert_eq!(runtime.app().events, events);
     assert_eq!(runtime.app().stops, 1);
 }
+
+#[test]
+fn widget_application_dispatches_to_the_supplied_gesture_binding() {
+    use rust_flutter::{
+        WidgetApplication,
+        gestures::{GestureBinding, GestureButton},
+    };
+    use std::{cell::Cell, rc::Rc};
+    let ctx = egui::Context::default();
+    let binding = GestureBinding::new();
+    let calls = Rc::new(Cell::new(0));
+    let captured = calls.clone();
+    let root = GestureButton::new(&binding, "Increment", move || {
+        captured.set(captured.get() + 1)
+    })
+    .size(egui::vec2(100.0, 40.0))
+    .into_widget();
+    let mut runtime = Runtime::new(WidgetApplication::with_binding(root, binding), None);
+    let frame = |runtime: &mut Runtime<WidgetApplication>, events| {
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 200.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| runtime.frame(ctx),
+        );
+    };
+    frame(&mut runtime, vec![]);
+    let pos = egui::pos2(20.0, 20.0);
+    for pressed in [true, false] {
+        frame(
+            &mut runtime,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn widget_application_dispatches_scroll_to_the_supplied_binding() {
+    use rust_flutter::{
+        WidgetApplication,
+        element::Widget,
+        gestures::GestureBinding,
+        scrolling::{ScrollPosition, SingleChildScrollView},
+    };
+    let ctx = egui::Context::default();
+    let binding = GestureBinding::new();
+    let position = ScrollPosition::new(&ctx, 0.0).unwrap();
+    let content = Widget::leaf(egui::vec2(100.0, 1000.0), |_| {});
+    let root = SingleChildScrollView::new(&position, &binding)
+        .unwrap()
+        .into_widget(content)
+        .unwrap();
+    let mut runtime = Runtime::new(WidgetApplication::with_binding(root, binding), None);
+    let frame = |runtime: &mut Runtime<WidgetApplication>, events| {
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(200.0, 200.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| runtime.frame(ctx),
+        );
+    };
+    frame(&mut runtime, vec![]);
+    frame(
+        &mut runtime,
+        vec![
+            egui::Event::PointerMoved(egui::pos2(20.0, 20.0)),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -60.0),
+                modifiers: Default::default(),
+            },
+        ],
+    );
+    assert!(position.pixels() > 0.0);
+}

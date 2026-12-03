@@ -11,7 +11,8 @@ use crate::{
         TapCallbacks, TapConfig,
     },
     layout::{
-        Alignment, Axis, BoxConstraints, Clip, HitTestBehavior, Insets, Positioned, StackFit,
+        Alignment, Axis, BoxConstraints, Clip, HitTestBehavior, Insets, MainAxisSize, Positioned,
+        StackFit,
     },
     navigation::{BackDispatcher, BackSubscription},
 };
@@ -295,6 +296,7 @@ impl State<ModalBottomSheetHost> for ModalBottomSheetState {
             }
             content.push(FlexItem::fixed(sheet));
             let mut column = FlexStyle::new(Axis::Vertical);
+            column.main_size = MainAxisSize::Min;
             column.cross_alignment = crate::layout::CrossAxisAlignment::Stretch;
             let content = Widget::flex(column, content);
             let surface = DecoratedBox::new(BoxDecoration {
@@ -303,6 +305,10 @@ impl State<ModalBottomSheetHost> for ModalBottomSheetState {
                 corner_radius: egui::CornerRadius::same(28),
             })
             .into_widget(Widget::safe_area(Widget::constrained(constraints, content)));
+            let surface = GestureDetector::new(&widget.binding, GestureTargetConfig::default())
+                .expect("live Material bottom-sheet gesture binding")
+                .behavior(HitTestBehavior::Opaque)
+                .into_widget(surface);
             layers.push(StackItem::new(Widget::align(
                 Alignment { x: 0.0, y: 1.0 },
                 surface,

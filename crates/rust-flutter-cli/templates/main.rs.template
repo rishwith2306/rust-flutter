@@ -1,13 +1,8 @@
-#[cfg(target_os = "android")]
-#[unsafe(no_mangle)]
-fn android_main(activity: rust_flutter::AndroidApp) {
-    rust_flutter::run_widget_android(activity, "{{name}}", {{crate_name}}::app())
-        .expect("Android runner failed");
-}
-
 #[cfg(not(target_os = "android"))]
 fn main() -> Result<(), rust_flutter::Error> {
-    rust_flutter::run_widget("{{name}}", {{crate_name}}::app())
+    let binding = rust_flutter::gestures::GestureBinding::new();
+    let root = {{crate_name}}::app(&binding);
+    rust_flutter::run("{{name}}", rust_flutter::WidgetApplication::with_binding(root, binding))
 }
 
 #[cfg(target_os = "android")]

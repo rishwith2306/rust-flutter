@@ -8,7 +8,7 @@ use crate::{
         Alignment, Axis, BoxConstraints, Clip, CrossAxisAlignment, HitTestBehavior, Insets,
         Positioned, StackFit,
     },
-    text::{DefaultTextStyle, Text, TextStyle},
+    text::{DefaultTextStyle, Text},
 };
 use std::rc::Rc;
 
@@ -119,12 +119,10 @@ impl AppBar {
     }
 
     pub fn into_widget(self) -> Widget {
+        let mut title_style = self.theme.text_theme.title_large.clone();
+        title_style.color = Some(self.foreground_color);
         let title = DefaultTextStyle {
-            style: TextStyle {
-                font_size: Some(22.0),
-                color: Some(self.foreground_color),
-                ..Default::default()
-            },
+            style: title_style,
             ..Default::default()
         }
         .provide(Text::new(self.title).into_widget());

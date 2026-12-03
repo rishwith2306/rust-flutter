@@ -1,10 +1,8 @@
 use super::ThemeData;
 use crate::{
-    decoration::{BoxDecoration, DecoratedBox},
     egui::{self, Color32},
-    element::{Semantics, Tooltip, Widget},
-    gestures::{GestureBinding, GestureDetector, GestureTargetConfig, TapCallbacks, TapConfig},
-    layout::{BoxConstraints, HitTestBehavior},
+    element::{Tooltip, Widget},
+    gestures::{GestureBinding, GestureButton, GestureSemanticRole},
     text::{DefaultTextStyle, TextStyle},
 };
 use std::rc::Rc;
@@ -121,44 +119,34 @@ impl FloatingActionButton {
         } else {
             content
         };
-        let constraints = BoxConstraints::tight_for(width, height)
-            .expect("finite floating action button size is valid");
-        let surface = DecoratedBox::new(BoxDecoration {
-            color: background,
-            corner_radius: egui::CornerRadius::same(radius),
-            ..Default::default()
-        })
-        .into_widget(Widget::constrained(
-            constraints,
-            Widget::align(crate::layout::Alignment::CENTER, content),
-        ));
         let callback = self.on_pressed;
-        let semantics_callback = callback.clone();
-        let visual = GestureDetector::new(
-            &self.binding,
-            GestureTargetConfig {
-                tap: Some((
-                    TapConfig::default(),
-                    TapCallbacks {
-                        on_tap: Some(Rc::new(move |_| callback())),
-                        ..Default::default()
-                    },
-                )),
-                ..Default::default()
-            },
-        )
-        .expect("floating action button gesture binding must remain available")
-        .behavior(HitTestBehavior::Opaque)
-        .into_widget(surface);
-        let mut semantics =
-            Semantics::new(egui::accesskit::Role::Button).on_click(move || semantics_callback());
-        if let Some(label) = self.semantics_label {
-            semantics = semantics.label(label);
+        let mut button = GestureButton::new(&self.binding, "", move || callback())
+            .size(egui::vec2(
+                width.unwrap_or(0.0),
+                height.expect("finite button height"),
+            ))
+            .fill(background)
+            .stroke(egui::Stroke::NONE)
+            .corner_radius(egui::CornerRadius::same(radius))
+            .accessibility_role(GestureSemanticRole::Button);
+        if self.extended {
+            button = button.fit_child_width();
         }
-        let widget = semantics.into_widget(visual);
-        match self.tooltip {
-            Some(message) => Tooltip::new(widget, message).into_widget(),
-            None => widget,
+        if let (Some(label), Some(tooltip)) = (&self.semantics_label, &self.tooltip)
+            && label != tooltip
+        {
+            button = button.accessibility_hint(tooltip.clone());
         }
+        if let Some(label) = self.semantics_label.or_else(|| self.tooltip.clone()) {
+            button = button.accessibility_label(label);
+        }
+        let content = Widget::align_factors(
+            crate::layout::Alignment::CENTER,
+            self.extended.then_some(1.0),
+            None,
+            content,
+        );
+        let widget = button.into_widget_with_child(content);
+        Tooltip::new(widget, self.tooltip.unwrap_or_default()).into_widget()
     }
 }

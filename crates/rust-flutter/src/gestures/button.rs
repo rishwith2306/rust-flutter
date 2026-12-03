@@ -41,9 +41,12 @@ pub struct GestureButton {
     stroke: Option<egui::Stroke>,
     corner_radius: Option<egui::CornerRadius>,
     paint_content: Option<ButtonPaint>,
+    has_child: bool,
+    fit_child_width: bool,
     enabled: bool,
     accessibility_role: Option<GestureSemanticRole>,
     accessibility_label: Option<String>,
+    accessibility_hint: Option<String>,
     accessibility_toggled: Option<GestureToggleState>,
     accessibility_selected: Option<bool>,
     activate: Rc<dyn Fn()>,
@@ -62,9 +65,12 @@ impl GestureButton {
             stroke: None,
             corner_radius: None,
             paint_content: None,
+            has_child: false,
+            fit_child_width: false,
             enabled: true,
             accessibility_role: None,
             accessibility_label: None,
+            accessibility_hint: None,
             accessibility_toggled: None,
             accessibility_selected: None,
             activate: Rc::new(activate),
@@ -106,6 +112,11 @@ impl GestureButton {
         self.accessibility_label = Some(label.into());
         self
     }
+    /// Supplies additional screen-reader guidance for the control.
+    pub fn accessibility_hint(mut self, hint: impl Into<String>) -> Self {
+        self.accessibility_hint = Some(hint.into());
+        self
+    }
     /// Sets the AccessKit toggled state for switch and checkbox controls.
     pub fn accessibility_toggled(mut self, toggled: bool) -> Self {
         self.accessibility_toggled = Some(if toggled {
@@ -128,11 +139,22 @@ impl GestureButton {
     pub fn into_widget(self) -> Widget {
         Widget::render_object(self, vec![])
     }
+    /// Size the button horizontally to its retained child's preferred width.
+    pub(crate) fn fit_child_width(mut self) -> Self {
+        self.fit_child_width = true;
+        self
+    }
+    /// Use a retained child for the button's visual content.
+    pub fn into_widget_with_child(mut self, child: Widget) -> Widget {
+        self.has_child = true;
+        Widget::render_object(self, vec![child])
+    }
 }
 struct ButtonState {
     context: egui::Context,
     pressed: Cell<bool>,
     focus: Cell<Option<Id>>,
+    focus_node: RefCell<Option<FocusNode>>,
     non_pointer_frame: Cell<Option<u64>>,
     callback: RefCell<Rc<dyn Fn()>>,
 }
@@ -143,7 +165,12 @@ impl ButtonState {
     }
     fn activate(&self) {
         self.pressed(false);
-        if let Some(id) = self.focus.get() {
+        let can_request_focus = self
+            .focus_node
+            .borrow()
+            .as_ref()
+            .is_none_or(FocusNode::can_request_focus);
+        if can_request_focus && let Some(id) = self.focus.get() {
             self.context.memory_mut(|m| m.request_focus(id));
         }
         let callback = self.callback.borrow().clone();
@@ -193,6 +220,7 @@ impl GestureButtonRenderBox {
             {
                 old.detach(id);
             }
+            self.state.focus_node.replace(next.clone());
             self.focus_node = next;
         }
     }
@@ -229,9 +257,14 @@ impl GestureButtonRenderBox {
         self.config = config.clone();
     }
     fn validate(&self, children: usize) -> Result<(), LayoutError> {
-        if children != 0 {
+        if self.config.fit_child_width && !self.config.has_child {
             return Err(LayoutError::InvalidConfiguration(
-                "GestureButton has no children",
+                "fitting child width requires a child",
+            ));
+        }
+        if children != usize::from(self.config.has_child) {
+            return Err(LayoutError::InvalidConfiguration(
+                "GestureButton child count does not match its configuration",
             ));
         }
         if !self.config.size.is_finite() || self.config.size.x < 0.0 || self.config.size.y < 0.0 {
@@ -252,6 +285,7 @@ impl RenderObjectWidget for GestureButton {
             context: ctx.egui().clone(),
             pressed: Cell::new(false),
             focus: Cell::new(None),
+            focus_node: RefCell::new(None),
             non_pointer_frame: Cell::new(None),
             callback: RefCell::new(self.activate.clone()),
         });
@@ -280,7 +314,12 @@ impl RenderBox for GestureButtonRenderBox {
         children: &BoxQueries<'_>,
     ) -> Result<Vec2, LayoutError> {
         self.validate(children.len())?;
-        c.constrain(self.config.size)
+        let mut size = self.config.size;
+        if self.config.fit_child_width {
+            let available = BoxConstraints::loose(egui::vec2(c.max().x, c.constrain(size)?.y))?;
+            size.x = size.x.max(children.dry_layout(0, available)?.x);
+        }
+        c.constrain(size)
     }
     fn intrinsic(
         &self,
@@ -290,6 +329,14 @@ impl RenderBox for GestureButtonRenderBox {
     ) -> Result<f32, LayoutError> {
         self.validate(children.len())?;
         Ok(match d {
+            IntrinsicDimension::MinWidth | IntrinsicDimension::MaxWidth
+                if self.config.fit_child_width =>
+            {
+                self.config
+                    .size
+                    .x
+                    .max(children.intrinsic(0, d, self.config.size.y)?)
+            }
             IntrinsicDimension::MinWidth | IntrinsicDimension::MaxWidth => self.config.size.x,
             _ => self.config.size.y,
         })
@@ -310,7 +357,18 @@ impl RenderBox for GestureButtonRenderBox {
         _: &RenderContext,
     ) -> Result<BoxGeometry, LayoutError> {
         self.validate(children.len())?;
-        let mut g = BoxGeometry::new(c.constrain(self.config.size)?);
+        let mut preferred = self.config.size;
+        if self.config.fit_child_width {
+            let available =
+                BoxConstraints::loose(egui::vec2(c.max().x, c.constrain(preferred)?.y))?;
+            preferred.x = preferred.x.max(children.layout(0, available)?.x);
+        }
+        let size = c.constrain(preferred)?;
+        if self.config.has_child {
+            children.layout(0, BoxConstraints::tight(size)?)?;
+            children.place(0, Vec2::ZERO)?;
+        }
+        let mut g = BoxGeometry::new(size);
         g.hit_test_behavior = Some(HitTestBehavior::Opaque);
         Ok(g)
     }
@@ -352,7 +410,9 @@ impl RenderBox for GestureButtonRenderBox {
                     let widgets = &ui.visuals().widgets;
                     let visuals = if self.state.pressed.get() || focused {
                         widgets.active
-                    } else if ui.rect_contains_pointer(ui.max_rect()) {
+                    } else if !crate::layout::ui_pointer_blocked(ui)
+                        && ui.rect_contains_pointer(ui.max_rect())
+                    {
                         widgets.hovered
                     } else {
                         widgets.inactive
@@ -413,6 +473,9 @@ impl RenderBox for GestureButtonRenderBox {
                 {
                     node.set_label(label.to_owned());
                 }
+                if let Some(hint) = &self.config.accessibility_hint {
+                    node.set_description(hint.clone());
+                }
                 if let Some(toggled) = self.config.accessibility_toggled {
                     node.set_toggled(match toggled {
                         GestureToggleState::Off => egui::accesskit::Toggled::False,
@@ -426,14 +489,16 @@ impl RenderBox for GestureButtonRenderBox {
                 if self.config.accessibility_role.is_some() && !response.enabled() {
                     node.set_disabled();
                 }
-                if response.enabled() {
+                if response.enabled() && !crate::layout::ui_pointer_blocked(ui) {
                     node.add_action(egui::accesskit::Action::Click);
+                } else if crate::layout::ui_pointer_blocked(ui) {
+                    node.remove_action(egui::accesskit::Action::Click);
                 }
             });
         }
         if response.enabled() && self.state.non_pointer_frame.get() != Some(frame) {
             let mut activate = false;
-            if !crate::layout::ui_is_offstage(ui) {
+            if !crate::layout::ui_is_offstage(ui) && !crate::layout::ui_pointer_blocked(ui) {
                 ui.input_mut(|i| {
                     i.consume_accesskit_action_requests(response.id, |request| {
                         if request.action == egui::accesskit::Action::Click {
@@ -455,6 +520,25 @@ impl RenderBox for GestureButtonRenderBox {
                 self.state.non_pointer_frame.set(Some(frame));
                 self.state.activate();
             }
+        }
+    }
+    fn paint_foreground(&mut self, ui: &mut egui::Ui, _ctx: &RenderContext) {
+        let focused = self
+            .state
+            .focus
+            .get()
+            .is_some_and(|id| ui.memory(|m| m.has_focus(id)));
+        if self.config.enabled && focused && !crate::layout::ui_is_offstage(ui) {
+            let rect = ui.max_rect();
+            let inset = (rect.width().min(rect.height()) / 4.0).min(1.0);
+            ui.painter().rect_stroke(
+                rect.shrink(inset),
+                self.config
+                    .corner_radius
+                    .unwrap_or(egui::CornerRadius::same(4)),
+                ui.visuals().selection.stroke,
+                egui::StrokeKind::Inside,
+            );
         }
     }
     fn dispose(&mut self) {

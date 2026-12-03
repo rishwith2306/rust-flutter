@@ -20,7 +20,7 @@ pub use tooltip::Tooltip;
 mod actions;
 pub use actions::Actions;
 mod signal_builder;
-pub use offstage::Offstage;
+pub use offstage::{AbsorbPointer, IgnorePointer, Offstage};
 pub(crate) use retained_child::{RetainedBuilder, retained_child};
 mod render_object;
 use render_object::{MountedRender, Pipeline};
@@ -81,7 +81,7 @@ impl ElementId {
         self.0
     }
 }
-type PaintEntry = (Paint, Option<Paint>);
+type PaintEntry = (Paint, Option<Paint>, Option<render_object::InputPlacement>);
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 #[derive(Debug, PartialEq)]
 pub enum ElementError {
@@ -401,7 +401,11 @@ impl Element {
         if let MountedKind::RenderObject(object) = &self.kind {
             paint.insert(
                 egui::Id::new(self.id),
-                (object.paint(), Some(object.paint_foreground())),
+                (
+                    object.paint(),
+                    Some(object.paint_foreground()),
+                    Some(object.input_placement()),
+                ),
             );
             return BoxNode::new(
                 self.id,
@@ -437,7 +441,7 @@ impl Element {
                 measure,
                 paint: callback,
             } => {
-                paint.insert(id, (callback.clone(), None));
+                paint.insert(id, (callback.clone(), None, None));
                 if let Some(measure) = measure {
                     let measure = measure.clone();
                     BoxKind::Measured(Box::new(move |constraints| {
@@ -797,6 +801,24 @@ impl ElementTree {
             ui,
             &geometry,
             |ui, rect| {
+                fn prepare(
+                    layout: &LayoutBox,
+                    origin: egui::Pos2,
+                    paint: &HashMap<egui::Id, PaintEntry>,
+                ) {
+                    if layout.is_offstage() {
+                        return;
+                    }
+                    if let Some((_, _, Some(callback))) = paint.get(&layout.id) {
+                        (callback.borrow_mut())(egui::Rect::from_min_size(origin, layout.size));
+                    }
+                    for child in &layout.children {
+                        prepare(&child.layout, origin + child.offset, paint);
+                    }
+                }
+                if !layout::ui_is_offstage(ui) {
+                    prepare(&geometry, rect.min, &self.paint);
+                }
                 if let Some(frame) = frame {
                     input_error = frame.add_root(ui, &geometry, rect.min).err();
                 }
@@ -808,7 +830,7 @@ impl ElementTree {
                 }
             },
             |id, phase, ui| {
-                if let Some((background, foreground)) = self.paint.get(&id) {
+                if let Some((background, foreground, _)) = self.paint.get(&id) {
                     let paint = match phase {
                         layout::PaintPhase::Background => Some(background),
                         layout::PaintPhase::Foreground => foreground.as_ref(),

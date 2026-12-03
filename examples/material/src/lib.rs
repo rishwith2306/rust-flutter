@@ -4,7 +4,7 @@ use rust_flutter::{
         Widget,
     },
     gestures::GestureBinding,
-    layout::{Axis, CrossAxisAlignment, Insets},
+    layout::{Axis, CrossAxisAlignment, Insets, MainAxisSize},
     material::{
         ActionChip, AlertDialog, AppBar, Brightness, Card, CardVariant, Chip, ChoiceChip,
         ColorScheme, Divider, Drawer, FilterChip, FloatingActionButton, InputChip, ListTile,
@@ -13,7 +13,8 @@ use rust_flutter::{
         ScaffoldMessengerController, ScaffoldMessengerHost, SnackBar, SnackBarAction, TextButton,
         ThemeData, ThemeMode,
     },
-    text::{DefaultTextStyle, Text, TextStyle},
+    scrolling::{ScrollPosition, SingleChildScrollView},
+    text::{DefaultTextStyle, LineHeight, Text, TextStyle},
 };
 use std::{cell::Cell, cell::RefCell, rc::Rc};
 
@@ -23,6 +24,13 @@ pub fn showcase() -> Widget {
 }
 
 pub fn showcase_with_back_handler() -> (Widget, impl Fn() -> bool + 'static) {
+    let (root, _, on_back) = showcase_with_binding_and_back_handler();
+    (root, on_back)
+}
+
+/// Create the showcase together with its gesture binding and back handler.
+pub fn showcase_with_binding_and_back_handler()
+-> (Widget, GestureBinding, impl Fn() -> bool + 'static) {
     let binding = GestureBinding::new();
     let theme = ThemeData::default();
     let back_dispatcher = rust_flutter::navigation::BackDispatcher::new();
@@ -91,6 +99,7 @@ pub fn showcase_with_back_handler() -> (Widget, impl Fn() -> bool + 'static) {
         let sheet = is_presented.then(|| {
             let dismiss = controller.clone();
             let mut style = FlexStyle::new(Axis::Vertical);
+            style.main_size = MainAxisSize::Min;
             style.spacing = 12.0;
             Widget::padding(
                 Insets::all(24.0),
@@ -115,15 +124,21 @@ pub fn showcase_with_back_handler() -> (Widget, impl Fn() -> bool + 'static) {
     .into_widget();
     let root = MaterialApp::new(host).theme(theme.clone()).into_widget();
     let on_back = back_dispatcher.handler();
-    (root, on_back)
+    (root, binding, on_back)
 }
 
 /// A focused runnable example of timed, queued snackbars.
 pub fn queued_messenger_showcase() -> Widget {
+    queued_messenger_showcase_with_binding().0
+}
+
+/// Create the snackbar example and the gesture binding used by its controls.
+pub fn queued_messenger_showcase_with_binding() -> (Widget, GestureBinding) {
     let binding = GestureBinding::new();
+    let page_binding = binding.clone();
     let theme = ThemeData::default();
     let host_theme = theme.clone();
-    ScaffoldMessengerHost::new(move |messenger, current| {
+    let root = ScaffoldMessengerHost::new(move |messenger, current| {
         let mut style = FlexStyle::new(Axis::Vertical);
         style.spacing = 12.0;
         let body = Widget::padding(
@@ -135,7 +150,7 @@ pub fn queued_messenger_showcase() -> Widget {
                         Text::new("Press both buttons; the messages will be queued.").into_widget(),
                     ),
                     FlexItem::fixed(Widget::stateless(MessengerExample {
-                        binding: binding.clone(),
+                        binding: page_binding.clone(),
                         messenger,
                         theme: host_theme.clone(),
                     })),
@@ -151,7 +166,8 @@ pub fn queued_messenger_showcase() -> Widget {
             .theme(host_theme.clone())
             .into_widget()
     })
-    .into_widget()
+    .into_widget();
+    (root, binding)
 }
 
 /// A focused runnable example that follows the host's current appearance.
@@ -182,6 +198,7 @@ impl StatelessWidget for PlatformThemeExample {
                 style: TextStyle {
                     color: Some(theme.color_scheme.on_surface),
                     font_size: Some(20.0),
+                    line_height: Some(LineHeight::Normal),
                     ..Default::default()
                 },
                 ..Default::default()
@@ -262,6 +279,7 @@ struct DrawerExampleState {
     density_choice: usize,
     member_selected: bool,
     member_present: bool,
+    scroll_position: Option<ScrollPosition>,
 }
 
 impl StatefulWidget for DrawerExample {
@@ -276,11 +294,17 @@ impl StatefulWidget for DrawerExample {
             density_choice: 0,
             member_selected: false,
             member_present: true,
+            scroll_position: None,
         }
     }
 }
 
 impl State<DrawerExample> for DrawerExampleState {
+    fn init_state(&mut self, _: &DrawerExample, context: &StateContext<Self>) {
+        self.scroll_position =
+            Some(ScrollPosition::new(context.egui(), 0.0).expect("valid initial scroll offset"));
+    }
+
     fn build(&mut self, widget: &DrawerExample, context: &StateContext<Self>) -> Widget {
         let handle = context.handle();
         let title = ["Home", "Projects", "Settings"][self.selected];
@@ -310,6 +334,7 @@ impl State<DrawerExample> for DrawerExampleState {
         let card_content = DefaultTextStyle {
             style: TextStyle {
                 font_size: Some(22.0),
+                line_height: Some(LineHeight::Normal),
                 color: Some(widget.theme.color_scheme.on_surface),
                 ..Default::default()
             },
@@ -461,8 +486,17 @@ impl State<DrawerExample> for DrawerExampleState {
             .into_widget()
             .expect("valid example drawer");
 
+        let body = SingleChildScrollView::new(
+            self.scroll_position
+                .as_ref()
+                .expect("initialized scroll position"),
+            &widget.binding,
+        )
+        .expect("valid scroll viewport")
+        .into_widget(Widget::padding(Insets::all(24.0), body))
+        .expect("valid scroll content");
         let show_dialog = widget.dialog_controller.clone();
-        let mut scaffold = Scaffold::new(Widget::padding(Insets::all(24.0), body))
+        let mut scaffold = Scaffold::new(body)
             .app_bar_config(AppBar::new(title).theme(widget.theme.clone()))
             .floating_action_button(
                 FloatingActionButton::new(
@@ -505,10 +539,10 @@ impl State<DrawerExample> for DrawerExampleState {
 #[unsafe(no_mangle)]
 fn android_main(app: rust_flutter::AndroidApp) {
     #[cfg(feature = "system-theme-showcase")]
-    let (root, on_back) = (platform_theme_showcase(), || false);
+    let (root, binding, on_back) = (platform_theme_showcase(), GestureBinding::new(), || false);
     #[cfg(not(feature = "system-theme-showcase"))]
-    let (root, on_back) = showcase_with_back_handler();
-    rust_flutter::run_widget_with_options_and_back(
+    let (root, binding, on_back) = showcase_with_binding_and_back_handler();
+    rust_flutter::run_with_options(
         if cfg!(feature = "system-theme-showcase") {
             "Rust Flutter System Theme"
         } else {
@@ -518,8 +552,7 @@ fn android_main(app: rust_flutter::AndroidApp) {
             android_app: Some(app),
             ..rust_flutter::native_options(rust_flutter::GraphicsBackend::Gles)
         },
-        root,
-        on_back,
+        rust_flutter::WidgetApplication::with_binding(root, binding).with_back_handler(on_back),
     )
     .expect("Android Material showcase failed");
 }

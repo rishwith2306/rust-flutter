@@ -3,7 +3,7 @@ use crate::{
     decoration::{BoxDecoration, DecoratedBox},
     element::{FlexItem, FlexStyle, Semantics, Widget},
     gestures::{GestureBinding, GestureDetector, GestureTargetConfig, TapCallbacks, TapConfig},
-    layout::{Axis, BoxConstraints, CrossAxisAlignment, HitTestBehavior, Insets},
+    layout::{Axis, BoxConstraints, CrossAxisAlignment, HitTestBehavior, Insets, TextDirection},
     text::{DefaultTextStyle, TextStyle},
 };
 use std::rc::Rc;
@@ -21,7 +21,9 @@ pub struct ListTile {
     dense: bool,
     is_three_line: bool,
     content_padding: Insets,
+    text_direction: TextDirection,
     background_color: Option<crate::egui::Color32>,
+    selected_background_color: Option<crate::egui::Color32>,
     theme: ThemeData,
     on_tap: Option<Rc<dyn Fn()>>,
     semantics_label: Option<String>,
@@ -45,6 +47,8 @@ impl ListTile {
                 ..Default::default()
             },
             background_color: None,
+            text_direction: TextDirection::Ltr,
+            selected_background_color: None,
             theme: ThemeData::default(),
             on_tap: None,
             semantics_label: None,
@@ -91,8 +95,20 @@ impl ListTile {
         self
     }
 
+    /// Controls the placement of leading and trailing slots.
+    pub fn text_direction(mut self, direction: TextDirection) -> Self {
+        self.text_direction = direction;
+        self
+    }
+
     pub fn background_color(mut self, color: crate::egui::Color32) -> Self {
         self.background_color = Some(color);
+        self
+    }
+
+    /// Sets the background used while the tile is selected.
+    pub fn selected_background_color(mut self, color: crate::egui::Color32) -> Self {
+        self.selected_background_color = Some(color);
         self
     }
 
@@ -113,6 +129,9 @@ impl ListTile {
     }
 
     pub fn into_widget(self) -> Result<Widget, &'static str> {
+        if self.is_three_line && self.subtitle.is_none() {
+            return Err("a three-line Material list tile requires a subtitle");
+        }
         if [
             self.content_padding.left,
             self.content_padding.top,
@@ -133,6 +152,13 @@ impl ListTile {
         } else {
             colors.on_surface
         };
+        let secondary_color = if !self.enabled {
+            colors.on_surface.gamma_multiply(0.38)
+        } else if self.selected {
+            colors.primary
+        } else {
+            colors.on_surface_variant
+        };
         let title = DefaultTextStyle {
             style: TextStyle {
                 font_size: Some(if self.dense { 14.0 } else { 16.0 }),
@@ -152,11 +178,7 @@ impl ListTile {
                 DefaultTextStyle {
                     style: TextStyle {
                         font_size: Some(if self.dense { 12.0 } else { 14.0 }),
-                        color: Some(if self.enabled {
-                            colors.on_surface_variant
-                        } else {
-                            colors.on_surface.gamma_multiply(0.38)
-                        }),
+                        color: Some(secondary_color),
                         ..Default::default()
                     },
                     ..Default::default()
@@ -175,11 +197,7 @@ impl ListTile {
                 constraints,
                 DefaultTextStyle {
                     style: TextStyle {
-                        color: Some(if self.enabled {
-                            colors.on_surface_variant
-                        } else {
-                            colors.on_surface.gamma_multiply(0.38)
-                        }),
+                        color: Some(secondary_color),
                         ..Default::default()
                     },
                     ..Default::default()
@@ -200,11 +218,7 @@ impl ListTile {
             row_items.push(FlexItem::fixed(
                 DefaultTextStyle {
                     style: TextStyle {
-                        color: Some(if self.enabled {
-                            colors.on_surface_variant
-                        } else {
-                            colors.on_surface.gamma_multiply(0.38)
-                        }),
+                        color: Some(secondary_color),
                         ..Default::default()
                     },
                     ..Default::default()
@@ -214,6 +228,7 @@ impl ListTile {
         }
         let mut row_style = FlexStyle::new(Axis::Horizontal);
         row_style.cross_alignment = CrossAxisAlignment::Center;
+        row_style.text_direction = self.text_direction;
         let row = Widget::padding(self.content_padding, Widget::flex(row_style, row_items));
         let height = match (self.dense, has_subtitle, self.is_three_line) {
             (false, false, _) => 56.0,
@@ -225,11 +240,12 @@ impl ListTile {
         };
         let height = BoxConstraints::tight_for(None, Some(height))
             .expect("finite list tile height is valid");
-        let background = self.background_color.unwrap_or(if self.selected {
-            colors.secondary_container
+        let background = if self.selected {
+            self.selected_background_color
         } else {
-            crate::egui::Color32::TRANSPARENT
-        });
+            self.background_color
+        }
+        .unwrap_or(crate::egui::Color32::TRANSPARENT);
         let tile = DecoratedBox::new(BoxDecoration::solid(background))
             .into_widget(Widget::constrained(height, row));
         let role = if self.on_tap.is_some() {
@@ -243,13 +259,14 @@ impl ListTile {
         if let Some(label) = self.semantics_label {
             semantics = semantics.label(label);
         }
-        if self.enabled
-            && let Some(on_tap) = self.on_tap
-        {
-            let semantic_callback = on_tap.clone();
-            semantics = semantics.on_click(move || semantic_callback());
-            let callback = on_tap;
-            let visual = GestureDetector::new(
+        let active = self.enabled && self.on_tap.is_some();
+        if active {
+            let callback = self.on_tap.as_ref().expect("active tap").clone();
+            semantics = semantics.on_click(move || callback());
+        }
+        let detector = if active {
+            let callback = self.on_tap.expect("active tap");
+            GestureDetector::new(
                 &self.binding,
                 GestureTargetConfig {
                     tap: Some((
@@ -264,9 +281,10 @@ impl ListTile {
             )
             .map_err(|_| "Material list tile gesture binding is unavailable")?
             .behavior(HitTestBehavior::Opaque)
-            .into_widget(tile);
-            return Ok(semantics.into_widget(visual));
-        }
-        Ok(semantics.into_widget(tile))
+        } else {
+            GestureDetector::passive()
+        };
+        let visual = detector.into_widget(tile);
+        Ok(semantics.into_widget(visual))
     }
 }

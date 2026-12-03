@@ -226,10 +226,33 @@ role, optional label, disabled state, and on/off state. `CupertinoSlider` shares
 the numeric slider semantics and accepts an optional accessible label. Switch thumb animation,
 slider value indicators, persistent tile activation while
 asynchronous tap work runs, semantics for remaining controls, and the broader
-Cupertino component catalog remain to be implemented. `CupertinoListTile` exposes
-list-item/button roles, enabled state and an optional name. Sliding segmented
-options expose labeled radio roles, selected/disabled state, and screen-reader
-click actions; this is still awaiting TalkBack and VoiceOver device validation.
+Cupertino component catalog remain to be implemented. Default `Text` uses the
+inherited Cupertino theme's text color when there is no
+Material theme or explicit default color, so light and dark themes remain legible.
+`CupertinoListTile` exposes
+list-item/button roles, enabled state and an optional name. Its retained child
+survives changes to the tap handler and enabled state; disabled tiles reject
+accessibility activation. Both segmented
+controls follow inherited text direction for their option order and expose labeled
+radio roles, selected/disabled state, and screen-reader click actions. In the
+sliding control, dragging reports an enabled segment as soon as it is crossed,
+and the owner can rebuild with the selected value without repeating the same
+selection. Its enabled segments can receive keyboard focus; Left and Right move
+and select in visual order, wrapping past disabled options, while Enter or Space
+activates the focused option. Pointer activation also focuses the segment.
+An enclosing `FocusNode` follows the focused option and initially targets the
+selected enabled option, or the first enabled option; each enabled option joins
+an enclosing `FocusScopeNode` in visual order. Focus and accessibility identity
+follow an option's value when options are reordered. Removing and later re-adding
+an option creates a new identity. Reordering or changing direction preserves
+scope focus without a focus-loss notification. Both segmented controls apply
+inherited and platform text scaling and use equal-width options sized for the
+largest label when constraints allow. The sliding control's `width` and `height`
+and the regular control's `segment_width` and `height` are preferred minimums.
+When parent constraints are too tight, labels are clipped to their own option.
+Offstage
+controls ignore screen-reader click actions. TalkBack and VoiceOver device
+validation remain pending.
 Tiles provide a pressed background and allow a custom activated color through
 `background_color_activated`.
 

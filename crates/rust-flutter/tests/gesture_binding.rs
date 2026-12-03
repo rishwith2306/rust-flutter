@@ -712,3 +712,244 @@ fn retained_egui_input_excludes_parent_clip_max_edges() {
         assert!(log.borrow().is_empty());
     }
 }
+
+#[test]
+fn passive_detector_cancels_active_sequence_and_can_reactivate() {
+    let ctx = egui::Context::default();
+    let binding = GestureBinding::new();
+    let log = Log::default();
+    let active = || {
+        GestureDetector::new(&binding, config(&log, "tap", false))
+            .unwrap()
+            .into_widget(Widget::leaf(vec2(30.0, 20.0), |_| {}))
+    };
+    let passive = || GestureDetector::passive().into_widget(Widget::leaf(vec2(30.0, 20.0), |_| {}));
+    let mut tree = ElementTree::new(&ctx, active()).unwrap();
+    let constraints = BoxConstraints::loose(vec2(100.0, 100.0)).unwrap();
+    let geometry = tree.layout(constraints).unwrap();
+    let down = sample(1, PointerPhase::Down, 5.0, 0);
+    assert!(
+        binding
+            .dispatch_layout(down, &geometry, pos2(0.0, 0.0))
+            .failures
+            .is_empty()
+    );
+    tree.update(passive()).unwrap();
+    assert_eq!(binding.target_count(), 0);
+    assert_eq!(*log.borrow(), vec!["tap cancel"]);
+    send(&binding, sample(1, PointerPhase::Up, 5.0, 10), vec![]);
+    assert_eq!(*log.borrow(), vec!["tap cancel"]);
+    tree.update(active()).unwrap();
+    let geometry = tree.layout(constraints).unwrap();
+    assert!(
+        binding
+            .dispatch_layout(
+                sample(2, PointerPhase::Down, 5.0, 20),
+                &geometry,
+                pos2(0.0, 0.0)
+            )
+            .failures
+            .is_empty()
+    );
+    send(&binding, sample(2, PointerPhase::Up, 5.0, 30), vec![]);
+    assert_eq!(*log.borrow(), vec!["tap cancel", "tap tap"]);
+}
+
+#[test]
+fn passive_detector_keeps_child_gesture_reachable() {
+    let ctx = egui::Context::default();
+    let binding = GestureBinding::new();
+    let log = Log::default();
+    let child = GestureDetector::new(&binding, config(&log, "child", false))
+        .unwrap()
+        .behavior(HitTestBehavior::Opaque)
+        .into_widget(Widget::leaf(vec2(30.0, 20.0), |_| {}));
+    let mut tree = ElementTree::new(&ctx, GestureDetector::passive().into_widget(child)).unwrap();
+    let geometry = tree
+        .layout(BoxConstraints::loose(vec2(100.0, 100.0)).unwrap())
+        .unwrap();
+    assert_eq!(binding.target_count(), 1);
+    assert!(
+        binding
+            .dispatch_layout(
+                sample(1, PointerPhase::Down, 5.0, 0),
+                &geometry,
+                pos2(0.0, 0.0)
+            )
+            .failures
+            .is_empty()
+    );
+    send(&binding, sample(1, PointerPhase::Up, 5.0, 10), vec![]);
+    assert_eq!(*log.borrow(), vec!["child tap"]);
+}
+
+#[test]
+fn ignore_pointer_suppresses_retained_hits_without_suppressing_paint() {
+    use rust_flutter::element::IgnorePointer;
+    let ctx = egui::Context::default();
+    let binding = GestureBinding::new();
+    let log = Log::default();
+    let painted = Rc::new(std::cell::Cell::new(0));
+    let root = |ignoring| {
+        let painted = painted.clone();
+        let child = GestureDetector::new(&binding, config(&log, "child", false))
+            .unwrap()
+            .behavior(HitTestBehavior::Opaque)
+            .into_widget(Widget::leaf(vec2(30.0, 20.0), move |_| {
+                painted.set(painted.get() + 1)
+            }));
+        IgnorePointer::new(ignoring).into_widget(child)
+    };
+    let mut tree = ElementTree::new(&ctx, root(true)).unwrap();
+    let constraints = BoxConstraints::loose(vec2(100.0, 100.0)).unwrap();
+    let _ = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            tree.show(ui, constraints).unwrap();
+        });
+    });
+    assert!(painted.get() > 0);
+    let geometry = tree.layout(constraints).unwrap();
+    assert!(geometry.hit_test_path(pos2(5.0, 5.0)).is_empty());
+    tree.update(root(false)).unwrap();
+    let geometry = tree.layout(constraints).unwrap();
+    assert!(
+        binding
+            .dispatch_layout(
+                sample(1, PointerPhase::Down, 5.0, 0),
+                &geometry,
+                pos2(0.0, 0.0)
+            )
+            .failures
+            .is_empty()
+    );
+    send(&binding, sample(1, PointerPhase::Up, 5.0, 10), vec![]);
+    assert_eq!(*log.borrow(), vec!["child tap"]);
+}
+
+#[test]
+fn absorb_pointer_blocks_child_hits_and_releases_them_when_disabled() {
+    use rust_flutter::element::AbsorbPointer;
+    let ctx = egui::Context::default();
+    let binding = GestureBinding::new();
+    let log = Log::default();
+    let root = |absorbing| {
+        let child = GestureDetector::new(&binding, config(&log, "child", false))
+            .unwrap()
+            .behavior(HitTestBehavior::Opaque)
+            .into_widget(Widget::leaf(vec2(30.0, 20.0), |_| {}));
+        AbsorbPointer::new(absorbing).into_widget(child)
+    };
+    let mut tree = ElementTree::new(&ctx, root(true)).unwrap();
+    let constraints = BoxConstraints::loose(vec2(100.0, 100.0)).unwrap();
+    let geometry = tree.layout(constraints).unwrap();
+    assert!(geometry.hit_test_result(pos2(5.0, 5.0)).absorbed);
+    assert!(
+        binding
+            .dispatch_layout(
+                sample(1, PointerPhase::Down, 5.0, 0),
+                &geometry,
+                pos2(0.0, 0.0)
+            )
+            .failures
+            .is_empty()
+    );
+    send(&binding, sample(1, PointerPhase::Up, 5.0, 10), vec![]);
+    assert!(log.borrow().is_empty());
+    tree.update(root(false)).unwrap();
+    let geometry = tree.layout(constraints).unwrap();
+    assert!(
+        binding
+            .dispatch_layout(
+                sample(2, PointerPhase::Down, 5.0, 20),
+                &geometry,
+                pos2(0.0, 0.0)
+            )
+            .failures
+            .is_empty()
+    );
+    send(&binding, sample(2, PointerPhase::Up, 5.0, 30), vec![]);
+    assert_eq!(*log.borrow(), vec!["child tap"]);
+}
+
+#[test]
+fn pointer_wrappers_control_hits_to_overlapping_siblings() {
+    use rust_flutter::element::{AbsorbPointer, IgnorePointer, StackItem, StackStyle};
+    for absorbing in [false, true] {
+        let ctx = egui::Context::default();
+        let binding = GestureBinding::new();
+        let log = Log::default();
+        let target = |name| {
+            GestureDetector::new(&binding, config(&log, name, false))
+                .unwrap()
+                .behavior(HitTestBehavior::Opaque)
+                .into_widget(Widget::leaf(vec2(30.0, 30.0), |_| {}))
+        };
+        let top = if absorbing {
+            AbsorbPointer::new(true).into_widget(target("top"))
+        } else {
+            IgnorePointer::new(true).into_widget(target("top"))
+        };
+        let mut tree = ElementTree::new(
+            &ctx,
+            Widget::stack(
+                StackStyle::default(),
+                vec![StackItem::new(target("behind")), StackItem::new(top)],
+            ),
+        )
+        .unwrap();
+        let geometry = tree
+            .layout(BoxConstraints::tight(vec2(30.0, 30.0)).unwrap())
+            .unwrap();
+        assert!(
+            binding
+                .dispatch_layout(
+                    sample(1, PointerPhase::Down, 5.0, 0),
+                    &geometry,
+                    pos2(0.0, 0.0)
+                )
+                .failures
+                .is_empty()
+        );
+        send(&binding, sample(1, PointerPhase::Up, 5.0, 10), vec![]);
+        assert_eq!(
+            *log.borrow(),
+            if absorbing {
+                vec![]
+            } else {
+                vec!["behind tap"]
+            }
+        );
+    }
+}
+
+#[test]
+fn ignore_pointer_does_not_retroactively_cancel_a_captured_tap() {
+    use rust_flutter::element::IgnorePointer;
+    let ctx = egui::Context::default();
+    let binding = GestureBinding::new();
+    let log = Log::default();
+    let root = |ignoring| {
+        let child = GestureDetector::new(&binding, config(&log, "child", false))
+            .unwrap()
+            .behavior(HitTestBehavior::Opaque)
+            .into_widget(Widget::leaf(vec2(30.0, 20.0), |_| {}));
+        IgnorePointer::new(ignoring).into_widget(child)
+    };
+    let mut tree = ElementTree::new(&ctx, root(false)).unwrap();
+    let constraints = BoxConstraints::loose(vec2(100.0, 100.0)).unwrap();
+    let geometry = tree.layout(constraints).unwrap();
+    assert!(
+        binding
+            .dispatch_layout(
+                sample(1, PointerPhase::Down, 5.0, 0),
+                &geometry,
+                pos2(0.0, 0.0)
+            )
+            .failures
+            .is_empty()
+    );
+    tree.update(root(true)).unwrap();
+    tree.layout(constraints).unwrap();
+    send(&binding, sample(1, PointerPhase::Up, 5.0, 10), vec![]);
+    assert_eq!(*log.borrow(), vec!["child tap"]);
+}

@@ -3,13 +3,14 @@ use crate::{
     decoration::{BoxDecoration, DecoratedBox},
     egui::{self, Color32, Stroke, Vec2},
     element::{
-        FlexItem, FlexStyle, StackItem, StackStyle, State, StateContext, StateHandle,
-        StatefulWidget, Widget,
+        Directionality, FlexItem, FlexStyle, RenderContext, RenderObjectWidget, StackItem,
+        StackStyle, State, StateContext, StateHandle, StatefulWidget, Widget, Wrap, WrapAlignment,
+        WrapCrossAlignment,
     },
     gestures::{GestureBinding, GestureDetector, GestureTargetConfig, TapCallbacks, TapConfig},
     layout::{
         Alignment, Axis, BoxConstraints, Clip, CrossAxisAlignment, HitTestBehavior, Insets,
-        MainAxisAlignment, Positioned, StackFit,
+        MainAxisSize, Positioned, StackFit, TextDirection,
     },
     navigation::{BackDispatcher, BackSubscription},
     text::{DefaultTextStyle, TextStyle},
@@ -59,6 +60,8 @@ impl AlertDialog {
             return Err("Material alert dialog width must be positive and finite");
         }
         let colors = self.theme.color_scheme;
+        let mut title_style = self.theme.text_theme.headline_small.clone();
+        title_style.color = Some(colors.on_surface);
         let mut children = vec![FlexItem::fixed(Widget::padding(
             Insets {
                 left: 24.0,
@@ -67,11 +70,7 @@ impl AlertDialog {
                 bottom: 16.0,
             },
             DefaultTextStyle {
-                style: TextStyle {
-                    font_size: Some(24.0),
-                    color: Some(colors.on_surface),
-                    ..Default::default()
-                },
+                style: title_style,
                 ..Default::default()
             }
             .provide(self.title),
@@ -96,13 +95,13 @@ impl AlertDialog {
             )));
         }
         if !self.actions.is_empty() {
-            let mut items = Vec::with_capacity(self.actions.len());
-            for action in self.actions {
-                items.push(FlexItem::fixed(action));
-            }
-            let mut actions = FlexStyle::new(Axis::Horizontal);
-            actions.main_alignment = MainAxisAlignment::End;
-            actions.cross_alignment = CrossAxisAlignment::Center;
+            let actions = Wrap {
+                alignment: WrapAlignment::End,
+                cross_axis_alignment: WrapCrossAlignment::Center,
+                spacing: 8.0,
+                run_spacing: 8.0,
+                ..Wrap::default()
+            };
             children.push(FlexItem::fixed(Widget::padding(
                 Insets {
                     left: 16.0,
@@ -110,10 +109,11 @@ impl AlertDialog {
                     right: 16.0,
                     bottom: 16.0,
                 },
-                Widget::flex(actions, items),
+                Widget::render_object(DirectionalDialogActions(actions), self.actions),
             )));
         }
         let mut column = FlexStyle::new(Axis::Vertical);
+        column.main_size = MainAxisSize::Min;
         column.cross_alignment = CrossAxisAlignment::Stretch;
         let surface = DecoratedBox::new(BoxDecoration {
             color: colors.surface_container_high,
@@ -124,6 +124,28 @@ impl AlertDialog {
         let constraints = BoxConstraints::loose(Vec2::new(self.width, 1200.0))
             .expect("validated finite Material alert dialog width");
         Ok(Widget::constrained(constraints, surface))
+    }
+}
+
+// Keep action elements mounted while their wrap layout follows inherited direction.
+struct DirectionalDialogActions(Wrap);
+impl RenderObjectWidget for DirectionalDialogActions {
+    type Object = Wrap;
+
+    fn create_render_object(&self, context: &RenderContext) -> Wrap {
+        let mut layout = self.0;
+        layout.text_direction = context
+            .read::<TextDirection>()
+            .ok()
+            .flatten()
+            .map_or(TextDirection::default(), |direction| *direction);
+        layout
+    }
+
+    fn update_render_object(&self, object: &mut Wrap, context: &RenderContext) {
+        *object = self.0;
+        object.text_direction =
+            Directionality::of(context).expect("dialog actions resolve direction during update");
     }
 }
 
@@ -303,6 +325,10 @@ impl State<MaterialDialogHost> for MaterialDialogState {
                 scrim
             };
             layers.push(StackItem::positioned(barrier, Positioned::fill()));
+            let dialog = GestureDetector::new(&widget.binding, GestureTargetConfig::default())
+                .expect("live Material dialog gesture binding")
+                .behavior(HitTestBehavior::Opaque)
+                .into_widget(dialog);
             layers.push(StackItem::new(Widget::align(
                 Alignment::CENTER,
                 Widget::safe_area(dialog),

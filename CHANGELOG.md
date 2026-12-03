@@ -4,6 +4,98 @@
 
 ## Unreleased — 0.1.0 development
 
+- Add focus, keyboard activation and tooltip-derived accessible names to Material
+  floating action buttons, preserving content-based extended sizing.
+
+- Follow inherited text direction for Material dialog action order and trailing
+  alignment, including direction changes while the dialog is mounted.
+
+- Wrap Material alert-dialog actions into additional rows when they do not fit
+  horizontally, retaining trailing alignment when space permits.
+
+- Use Material headline and title typography for alert dialog and app-bar titles,
+  keeping their line height consistent with their font size.
+
+- Size Material and Cupertino alert dialogs to their content instead of
+  expanding them to the available height.
+
+- Keep taps on blank Material dialog and Cupertino popup surfaces from
+  dismissing their backdrops while allowing panel actions to receive input.
+
+- Keep taps on blank modal bottom-sheet surface from reaching its dismissible
+  backdrop while preserving interaction with sheet contents.
+
+- Size modal bottom sheets to their content up to their height limit, and make
+  the Material showcase scrollable on compact screens.
+
+- Preserve child constraints and baseline queries through tooltip wrappers.
+
+- Add focus traversal, keyboard activation and focus feedback to Material icon
+  buttons while retaining arbitrary icon widgets and accessibility metadata.
+- Make tooltip hover layers transparent to the framework gesture hit test.
+
+- Draw a visible focus outline on enabled arena-backed buttons, including styled
+  Material buttons and other controls that use `GestureButton`.
+
+- Respect `FocusNode::can_request_focus` when arena-backed buttons are activated
+  by pointer or accessibility input, without suppressing their callbacks.
+
+- Clip Material button and chip content when a parent constrains it below its
+  measured size, and remove the clip again when sufficient space returns.
+
+- Apply inherited and platform text scaling to Material button labels and size
+  buttons to fit their text when parent constraints permit.
+
+- Render Material text buttons with a transparent background instead of the
+  backend default button fill.
+
+- Expose toggle state only for explicitly selected Material icon buttons and use
+  their tooltip as an accessible name when no label is provided.
+
+- Expose a native widget host that shares its gesture binding with application
+  controls, and use it in the examples and newly generated projects.
+- Place generated Android NativeActivity entry points in the application library
+  so Android builds can include them.
+- Make Cupertino tab bars lay out in vertically unbounded parents and use the
+  inherited Cupertino text color when no Material theme or explicit color applies.
+- Demonstrate synchronized regular and sliding Cupertino segmented controls.
+
+- Defer Material chip text measurement until layout so chip trees can mount
+  during Android lifecycle events before the first rendering pass.
+- Make removable Material chips wrap their content and place their independent
+  delete action at the trailing edge in both left-to-right and right-to-left layouts.
+- Expose plain `Chip` labels to accessibility services and allow applications to
+  customize the delete action's accessible name on `Chip` and `InputChip`.
+- Apply inherited and platform text scaling to Material chip labels and expand
+  chip geometry to accommodate larger text when constraints allow.
+- Make Material and Cupertino sliders follow inherited text direction for their
+  track, pointer values and horizontal keyboard arrows.
+- Keep slider painting, snapping and accessibility actions finite across valid
+  extreme `f32` ranges by calculating range geometry and steps in `f64`.
+- Connect Material and Cupertino sliders to focus nodes and scopes, focus them
+  after pointer interaction, and skip disabled sliders during traversal.
+- Supply current placed bounds to render objects before gesture dispatch, so
+  slider interactions survive rebuilds and follow first-frame or moved geometry;
+  ignore accessibility actions on offstage sliders.
+- Use current input geometry for Cupertino sliding segmented controls, preserve
+  drag selection across owner rebuilds, and ignore offstage accessibility clicks.
+- Follow inherited text direction in both Cupertino segmented controls and expose
+  selected and disabled radio semantics for the non-sliding variant.
+- Add keyboard focus, visual focus feedback, and directional arrow/activation
+  keys to Cupertino sliding segmented controls, skipping disabled options.
+- Integrate Cupertino sliding segments with retained focus nodes and scopes,
+  including enabled-option traversal and cleanup after removal.
+- Preserve sliding segment focus and accessibility identity by option value
+  across reordering, including pointer focus deferred to the next frame.
+- Retain focus-scope registrations when sliding options reorder or direction
+  changes, avoiding spurious focus-loss notifications.
+- Apply inherited and platform text scaling to Cupertino sliding segments and
+  size their layout for the largest label when constraints permit.
+- Apply the same text scaling and equal-width measured sizing to regular
+  Cupertino segmented controls.
+- Clip constrained Cupertino segment labels to their own options and avoid
+  inverted sliding thumb or focus geometry at very small sizes.
+
 - Add an initial Material theme foundation with core semantic `ColorScheme`
   roles, inherited `ThemeData`, an egui global-style adapter, and retained
   filled/outlined/text buttons, `AppBar`, an expanding-body `Scaffold`, and a

@@ -1,9 +1,11 @@
 #[cfg(not(target_os = "android"))]
 fn main() -> Result<(), rust_flutter::Error> {
-    rust_flutter::run_widget_with_options(
+    let (root, binding, on_back) =
+        rust_flutter_material_example::showcase_with_binding_and_back_handler();
+    rust_flutter::run_with_options(
         "Rust Flutter Material Showcase",
         rust_flutter::native_options(rust_flutter::GraphicsBackend::Auto),
-        rust_flutter_material_example::showcase(),
+        rust_flutter::WidgetApplication::with_binding(root, binding).with_back_handler(on_back),
     )
 }
 

@@ -705,3 +705,43 @@ fn unfinished_frame_does_not_leave_a_stale_wheel_cursor() {
     );
     assert_eq!(p.pixels(), 0.0);
 }
+
+#[test]
+fn pointer_wrappers_route_scroll_signals_through_or_block_overlapping_targets() {
+    use rust_flutter::element::{AbsorbPointer, IgnorePointer, StackItem, StackStyle};
+    for absorbing in [false, true] {
+        let ctx = egui::Context::default();
+        let binding = GestureBinding::new();
+        let calls = Rc::new(Cell::new(0));
+        let target = |calls: Rc<Cell<i32>>| {
+            GestureDetector::new(
+                &binding,
+                config(move |_| {
+                    calls.set(calls.get() + 1);
+                    true
+                }),
+            )
+            .unwrap()
+            .behavior(HitTestBehavior::Opaque)
+            .into_widget(Widget::leaf(vec2(40.0, 40.0), |_| {}))
+        };
+        let behind = target(calls.clone());
+        let top = target(Rc::new(Cell::new(0)));
+        let top = if absorbing {
+            AbsorbPointer::new(true).into_widget(top)
+        } else {
+            IgnorePointer::new(true).into_widget(top)
+        };
+        let root = Widget::stack(
+            StackStyle::default(),
+            vec![StackItem::new(behind), StackItem::new(top)],
+        );
+        let mut tree = ElementTree::new(&ctx, root).unwrap();
+        let geometry = tree
+            .layout(BoxConstraints::tight(vec2(40.0, 40.0)).unwrap())
+            .unwrap();
+        let report = binding.dispatch_scroll_layout(event(5.0), &geometry, pos2(0.0, 0.0));
+        assert!(report.scroll_failures.is_empty());
+        assert_eq!(calls.get(), if absorbing { 0 } else { 1 });
+    }
+}

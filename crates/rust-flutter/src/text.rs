@@ -59,6 +59,8 @@ pub enum TextOverflow {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Paragraph {
     pub spans: Vec<TextSpan>,
+    /// Optional accessible name replacing the concatenated span text.
+    pub semantics_label: Option<String>,
     pub soft_wrap: bool,
     pub max_lines: Option<usize>,
     pub overflow: TextOverflow,
@@ -71,6 +73,7 @@ impl Paragraph {
     pub fn rich(spans: Vec<TextSpan>) -> Self {
         Self {
             spans,
+            semantics_label: None,
             soft_wrap: true,
             max_lines: None,
             overflow: TextOverflow::Clip,
@@ -79,6 +82,10 @@ impl Paragraph {
     }
     pub fn into_widget(self) -> Widget {
         Widget::render_object(self, vec![])
+    }
+    pub fn semantics_label(mut self, label: impl Into<String>) -> Self {
+        self.semantics_label = Some(label.into());
+        self
     }
     fn validate(&self) -> Result<(), LayoutError> {
         if self.max_lines == Some(0)
@@ -349,6 +356,17 @@ impl RenderBox for ParagraphRender {
             let response = ui.interact(ui.max_rect(), ui.unique_id(), egui::Sense::hover());
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Label, ui.is_enabled(), galley.text())
+            });
+            let label = self.paragraph.semantics_label.clone().unwrap_or_else(|| {
+                self.paragraph
+                    .spans
+                    .iter()
+                    .map(|span| span.text.as_str())
+                    .collect()
+            });
+            ui.ctx().accesskit_node_builder(response.id, |node| {
+                node.set_role(egui::accesskit::Role::Label);
+                node.set_label(label);
             });
             let origin = ui.max_rect().min
                 + egui::vec2(

@@ -124,6 +124,12 @@ impl GestureFrame {
         if !origin.is_finite() {
             return Err(BindingError::InvalidPosition);
         }
+        // The enclosing layout already handles ignore/absorb hit behavior.
+        // Registering an independently painted nested root here would let it
+        // bypass that ancestor's hit path.
+        if crate::layout::ui_pointer_blocked(ui) {
+            return Ok(());
+        }
         if self.roots.iter().any(|r| r.geometry.id == geometry.id) {
             return Err(BindingError::DuplicateRoot(geometry.id));
         }

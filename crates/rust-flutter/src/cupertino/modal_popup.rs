@@ -168,6 +168,10 @@ impl State<CupertinoModalPopup> for ModalState {
                 .into_widget(Widget::empty()),
             );
             layers.push(StackItem::positioned(barrier, Positioned::fill()));
+            let popup = GestureDetector::new(&widget.binding, GestureTargetConfig::default())
+                .expect("live Cupertino modal popup gesture binding")
+                .behavior(HitTestBehavior::Opaque)
+                .into_widget(popup);
             layers.push(StackItem::new(Widget::align(
                 alignment.unwrap_or(widget.alignment),
                 Widget::safe_area(popup),

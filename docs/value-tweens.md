@@ -36,6 +36,12 @@ accepts an application closure returning Result, while the open Animatable trait
 supports custom implementations and `Rc<dyn Animatable<Value=T>>` sources.
 Custom mappings own output validation; return an error for values outside your
 application's domain. ConstantTween returns the supplied value unchanged.
+`ReverseTween(mapping)` samples the wrapped mapping at `1 - progress`, including
+extrapolation. `IntTween { begin, end }` rounds the interpolated value to the
+nearest integer (ties away from zero); non-finite progress and results outside
+the i32 range return errors.
+`StepTween` floors the interpolated offset from its beginning value, so its
+steps have distinct behavior when traveling in descending order.
 
 ValueTween and CurveTween clones share configuration. `set_begin`, `set_end` and
 `set_curve` affect existing driven animations immediately when sampled. These
@@ -92,6 +98,8 @@ section, and progress 1 evaluates the last section at its endpoint. Sampling
 uses binary search over section boundaries. Mappings within each section use
 its local normalized progress; sequences can be nested and curve/tween chains
 can be placed inside them.
+`FlippedTweenSequence` reflects scalar sequences across both axes, evaluating
+`1 - sequence(1 - progress)` over the normalized interval.
 
 Headless tests cover scalar/vector/color/geometry interpolation and validation,
 mutable endpoints, old custom interpolation contracts, mapping composition,
@@ -102,7 +110,7 @@ require typed size diagnostics matching rendered geometry, endpoints, intermedia
 values and frozen muting behavior; see [verification](verification.md).
 
 This provides typed tween driving and weighted sequences. Nullable endpoint
-policies, integer/step/reverse/flipped sequence variants, the wider geometry/theme
+policies, the wider geometry/theme
 specializations, transition widget catalog and complete Flutter member/precision
 compatibility remain unfinished. Reviewed the official
 [Animatable composition contract](https://api.flutter.dev/flutter/animation/Animatable-class.html),

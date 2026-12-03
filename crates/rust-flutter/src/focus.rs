@@ -1,8 +1,9 @@
 //! Retained keyboard-focus handles for framework text controls.
 //!
 //! This is an adapter to egui focus, not Flutter's complete focus tree or
-//! traversal manager. A node currently attaches to one descendant text field or
-//! retained gesture button.
+//! traversal manager. A node currently attaches to one descendant text field,
+//! retained gesture button, Material/Cupertino slider, or Cupertino sliding
+//! segmented control.
 use crate::{
     egui,
     element::Widget,
@@ -128,7 +129,8 @@ impl PartialEq for FocusNode {
     }
 }
 
-/// Provides a focus node to descendants. `TextFormField` and `GestureButton`
+/// Provides a focus node to descendants. `TextFormField`, `GestureButton`, sliders,
+/// and Cupertino sliding segmented controls
 /// attach their egui control to this node so callers can request focus and
 /// observe focus changes.
 pub struct Focus {

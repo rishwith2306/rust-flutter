@@ -386,6 +386,7 @@ pub enum LineLimit {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Text {
     pub content: InlineSpan,
+    pub semantics_label: Option<String>,
     pub style: TextStyle,
     pub align: Option<Align>,
     pub soft_wrap: Option<bool>,
@@ -400,6 +401,7 @@ impl Text {
     pub fn rich(content: InlineSpan) -> Self {
         Self {
             content,
+            semantics_label: None,
             style: TextStyle::default(),
             align: None,
             soft_wrap: None,
@@ -410,6 +412,11 @@ impl Text {
     }
     pub fn into_widget(self) -> Widget {
         Widget::stateless(self)
+    }
+    /// Override the name announced by accessibility services.
+    pub fn semantics_label(mut self, label: impl Into<String>) -> Self {
+        self.semantics_label = Some(label.into());
+        self
     }
     /// Pure style resolution. Invalid final geometry is reported when the
     /// resulting Paragraph is measured, just like directly configured paragraphs.
@@ -428,6 +435,7 @@ impl Text {
             LineLimit::Lines(count) => Some(count),
         };
         paragraph.overflow = self.overflow.unwrap_or(defaults.overflow);
+        paragraph.semantics_label = self.semantics_label.clone();
         paragraph
     }
 }
@@ -442,6 +450,11 @@ impl StatelessWidget for Text {
                 .color
                 .get_or_insert(theme.color_scheme.on_surface);
             defaults.style = material_style.merge(&defaults.style);
+        } else if let Some(theme) = ctx
+            .depend_on::<crate::cupertino::CupertinoThemeData>()
+            .expect("Text resolves an optional Cupertino theme during build")
+        {
+            defaults.style.color.get_or_insert(theme.text_color);
         }
         let mut paragraph = self.resolve(&defaults);
         let platform_scale =

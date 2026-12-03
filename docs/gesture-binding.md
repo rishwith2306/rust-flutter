@@ -43,6 +43,21 @@ The detector passes child constraints, dry/intrinsic queries and baselines
 through unchanged. It requires one child. Its default behavior defers to that
 child; `.behavior(HitTestBehavior::Opaque)` receives anywhere in its rectangular
 bounds, and `Translucent` can also contribute a hit without blocking a sibling.
+`GestureDetector::passive()` provides the same retained wrapper without a
+binding or registered target. It leaves child targets reachable, and switching
+an active detector to passive cancels its active sequences. Switching back to
+an active detector registers a new target without replacing the child.
+
+`element::IgnorePointer::new(true)` excludes its subtree from retained pointer
+hit testing, allowing a sibling behind it to receive input.
+`element::AbsorbPointer::new(true)` instead stops the hit at its own bounds.
+Both retain layout, painting, and child identity, and can be toggled. These
+wrappers currently affect the framework's retained hit paths only: native egui
+controls and keyboard input are not suppressed. Retained Semantics and GestureButton clicks, slider value actions, and
+Cupertino sliding-segment clicks are suppressed; other accessibility actions
+remain unhandled. Toggling a wrapper within a retained root does not cancel an
+already captured pointer sequence. A separately registered nested root that
+becomes blocked is omitted from the frame and its capture is canceled.
 Rebuilds that only change callbacks preserve active recognizers and use the
 latest callbacks. Changing recognizer settings or enabling/disabling tap/pan
 replaces the candidates and cancels the old tracking. Changing behavior affects

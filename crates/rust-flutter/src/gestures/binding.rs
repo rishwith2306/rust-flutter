@@ -667,6 +667,7 @@ impl GestureBinding {
         if !focused
             || !ui.is_enabled()
             || crate::layout::ui_is_offstage(ui)
+            || crate::layout::ui_pointer_blocked(ui)
             || geometry.is_offstage()
         {
             self.set_cursor(None);

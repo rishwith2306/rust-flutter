@@ -205,7 +205,11 @@ Use the `ProgressIndicatorTheme` wrapper to scope the same configuration to a
 subtree:
 
 `FilledButton`, `OutlinedButton`, and `TextButton` use the nearest scheme and
-the framework gesture binding. `Checkbox` is owner-controlled and supports
+the framework gesture binding. Their labels follow inherited and platform text
+scaling; the preferred size grows to fit the label unless constrained by the
+parent. The `size` option sets a preferred minimum rather than a hard size.
+Button and chip content is clipped to its bounds when constraints are too tight.
+`Checkbox` is owner-controlled and supports
 optional tristate cycling:
 
 ```rust
@@ -293,12 +297,20 @@ let volume = Slider::new(&binding, 0.5, |value| {
 Optional `.on_change_start` and `.on_change_end` callbacks report the value at
 the beginning and end of a drag. Discrete sliders take the number of intervals
 with `.divisions(Some(count))`.
+Finite `f32` range endpoints are supported even when their difference exceeds
+the `f32` range; intermediate range calculations use `f64`. With very small
+intervals, adjacent steps can still round to the same representable `f32` value.
 
 This first version does not provide value indicators or secondary tracks. Sliders
 can take keyboard focus and respond to arrow, Page Up/Down, Home and End keys. They
+request focus after a successful tap or drag, and participate in framework
+`FocusNode` and `FocusScopeNode` traversal; disabled sliders are skipped. They
 expose an AccessKit slider role, numeric value and range, increment/decrement, and
 set-value actions. Use `.semantics_label(...)` when surrounding content does not
-name the slider.
+name the slider. The inherited text direction controls the track's minimum and
+maximum ends and reverses horizontal arrow keys in right-to-left layouts;
+accessibility increment and decrement always change the numeric value in the
+named direction.
 
 `Scaffold` provides a vertical page shell with an expanding body, optional
 `AppBar`, persistent `bottom_sheet`, bottom-navigation slots, and a controlled
@@ -382,9 +394,16 @@ let favorite = IconButton::new(&binding, Text::new("♡").into_widget(), || {})
 # let _ = favorite;
 ```
 
-`tooltip` uses the generic pointer-hover [`Tooltip`](tooltip.md) wrapper. The
-widget does not yet implement ink splash or focus feedback. Material Icons are
-not bundled; applications supply an icon widget or asset. Flutter's
+`tooltip` uses the generic pointer-hover [`Tooltip`](tooltip.md) wrapper and
+also supplies the accessible name when no explicit `semantics_label` is set.
+When a distinct explicit label is present, the tooltip is exposed as an
+accessibility description. Action chips and floating action buttons also expose
+distinct tooltip text as a description. Device screen-reader behavior remains
+to be validated.
+Calling `selected` exposes a controlled toggle state; ordinary icon actions do
+not expose a toggle state. The button participates in focus traversal, supports
+Enter and Space activation, and draws focus feedback. It does not yet implement
+ink splash. Material Icons are not bundled; applications supply an icon widget or asset. Flutter's
 [IconButton API](https://api.flutter.dev/flutter/material/IconButton-class.html)
 also offers these accessibility and interaction features.
 
@@ -394,6 +413,16 @@ chips (with an icon) and Suggestion chips (without one) through `ActionChip`,
 rather than separate widget classes. This API accepts a text glyph instead of an
 arbitrary icon widget and still lacks Flutter's avatar, custom label, shape, and
 animation options ([ActionChip API](https://api.flutter.dev/flutter/material/ActionChip-class.html)).
+
+The Material chip variants can be mounted before the first egui frame, including
+from a lifecycle callback. Their label widths are measured during layout using
+the active fonts; like paragraphs, layout and size queries require an initialized
+egui font collection (normally available in the first rendering pass).
+Chip labels apply the inherited `DefaultTextStyle` scale followed by the host's
+`PlatformTextScale`, and grow in width and height to fit scaled text when parent
+constraints permit. Delete buttons retain their 28-by-32-point size and are
+centered alongside taller labels. Other typography and full Material text-theme
+resolution remain unimplemented for these controls.
 
 ```rust
 use rust_flutter::{gestures::GestureBinding, material::ActionChip};
@@ -409,8 +438,12 @@ let suggestion = ActionChip::new(&binding, "Try a shorter title", || {})
 # let _ = (assist, suggestion);
 ```
 
-`Chip` is the non-interactive label form. Supply a `GestureBinding` only when
-you add its optional delete action; deletion is a separate accessible button:
+`Chip` is the non-interactive label form and exposes its text as an accessible
+label. Supply a `GestureBinding` only when
+you add its optional delete action; deletion is a separate accessible button.
+Removable `Chip` and `InputChip` rows wrap their contents and place the delete
+button at the trailing edge according to inherited `Directionality` (left in
+right-to-left layouts). This controls the button order, not text shaping:
 
 ```rust
 use rust_flutter::{gestures::GestureBinding, material::Chip};
@@ -421,6 +454,7 @@ let chip = Chip::new("Synced")
 let removable = Chip::new("Draft")
     .on_deleted(&GestureBinding::new(), || {})
     .delete_tooltip("Remove draft")
+    .delete_semantics_label("Remove draft")
     .into_widget();
 # let _ = (chip, removable);
 ```
@@ -488,6 +522,11 @@ let action = InputChip::new(&binding, "Open profile", false)
     .into_widget();
 # let _ = (member, action);
 ```
+
+Both removable chip types accept `delete_semantics_label` to override the default
+English `Remove {label}` accessible name; blank overrides fall back to the default.
+This is independent of the pointer-hover tooltip. Applications should provide a
+localized name where needed.
 
 This initial API omits avatar/delete icon widgets and the full chip animation
 surface ([InputChip API](https://api.flutter.dev/flutter/material/InputChip-class.html)).
@@ -665,8 +704,12 @@ let column_separator = VerticalDivider::new().width(32.0).into_widget()?;
 # let _ = (separator, column_separator);
 ```
 
-Rounded line ends and automatic resolution from a nearest inherited theme are
-not implemented yet. See Flutter's [Divider](https://api.flutter.dev/flutter/material/Divider-class.html)
+Color, space, thickness, insets, and optional radius resolve from the nearest `DividerTheme`,
+then the `DividerThemeData` extension on the Material theme, then defaults.
+Explicit divider properties take precedence; invalid theme dimensions are ignored.
+Zero thickness draws a one-physical-pixel hairline at the current display scale.
+Horizontal insets follow text direction. Radius uses integer logical pixels;
+full DividerThemeData compatibility remains unimplemented. See Flutter's [Divider](https://api.flutter.dev/flutter/material/Divider-class.html)
 and [VerticalDivider](https://api.flutter.dev/flutter/material/VerticalDivider-class.html)
 APIs for their full sizing and styling options.
 

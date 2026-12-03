@@ -347,3 +347,141 @@ fn explicit_empty_first_line_has_no_fabricated_baseline() {
     );
     let _ = ctx.end_pass();
 }
+
+#[test]
+#[cfg(not(target_os = "android"))]
+fn ellipsized_rich_paragraph_exposes_full_text_to_accessibility() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut paragraph = Paragraph::rich(vec![
+        TextSpan::new("First ", format(20.0)),
+        TextSpan::new("part and remaining text", format(20.0)),
+    ]);
+    paragraph.soft_wrap = false;
+    paragraph.max_lines = Some(1);
+    paragraph.overflow = TextOverflow::Ellipsis;
+    let mut tree = ElementTree::new(&ctx, paragraph.into_widget()).unwrap();
+    let output = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            tree.show(ui, BoxConstraints::tight(vec2(60.0, 30.0)).unwrap())
+                .unwrap();
+        });
+    });
+    let update = output.platform_output.accesskit_update.unwrap();
+    assert!(
+        update
+            .nodes
+            .iter()
+            .any(|(_, node)| node.role() == egui::accesskit::Role::Label
+                && node.label() == Some("First part and remaining text"))
+    );
+}
+
+#[test]
+#[cfg(not(target_os = "android"))]
+fn paragraph_accessible_name_updates_on_retained_node() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut tree = ElementTree::new(&ctx, paragraph("Before").into_widget()).unwrap();
+    let render = |tree: &mut ElementTree| {
+        ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                tree.show(ui, BoxConstraints::tight(vec2(160.0, 40.0)).unwrap())
+                    .unwrap();
+            });
+        })
+    };
+    let first = render(&mut tree).platform_output.accesskit_update.unwrap();
+    let id = first
+        .nodes
+        .iter()
+        .find(|(_, node)| node.label() == Some("Before"))
+        .unwrap()
+        .0;
+    tree.update(paragraph("After").into_widget()).unwrap();
+    let second = render(&mut tree).platform_output.accesskit_update.unwrap();
+    let node = &second
+        .nodes
+        .iter()
+        .find(|(node_id, _)| *node_id == id)
+        .unwrap()
+        .1;
+    assert_eq!(node.label(), Some("After"));
+    assert_eq!(node.role(), egui::accesskit::Role::Label);
+}
+
+#[test]
+#[cfg(not(target_os = "android"))]
+fn semantic_label_overrides_announced_name_without_changing_painted_text() {
+    use rust_flutter::text::Text;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut tree = ElementTree::new(
+        &ctx,
+        Text::new("ETA")
+            .semantics_label("Estimated arrival time")
+            .into_widget(),
+    )
+    .unwrap();
+    let output = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            tree.show(ui, BoxConstraints::tight(vec2(160.0, 40.0)).unwrap())
+                .unwrap();
+        });
+    });
+    let update = output.platform_output.accesskit_update.as_ref().unwrap();
+    assert!(
+        update
+            .nodes
+            .iter()
+            .any(|(_, node)| node.label() == Some("Estimated arrival time"))
+    );
+    assert!(
+        text_shapes(&output.shapes)
+            .iter()
+            .any(|shape| shape.galley.job.text == "ETA")
+    );
+}
+
+#[test]
+#[cfg(not(target_os = "android"))]
+fn semantic_label_update_and_removal_keep_text_node_identity() {
+    use rust_flutter::text::Text;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let root = |label: Option<&str>| {
+        let text = Text::new("ETA");
+        match label {
+            Some(label) => text.semantics_label(label),
+            None => text,
+        }
+        .into_widget()
+    };
+    let mut tree = ElementTree::new(&ctx, root(Some("Estimated arrival"))).unwrap();
+    let render = |tree: &mut ElementTree| {
+        ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                tree.show(ui, BoxConstraints::tight(vec2(160.0, 40.0)).unwrap())
+                    .unwrap();
+            });
+        })
+    };
+    let first = render(&mut tree).platform_output.accesskit_update.unwrap();
+    let id = first
+        .nodes
+        .iter()
+        .find(|(_, node)| node.label() == Some("Estimated arrival"))
+        .unwrap()
+        .0;
+    for (label, expected) in [(Some("Arrival time"), "Arrival time"), (None, "ETA")] {
+        tree.update(root(label)).unwrap();
+        let update = render(&mut tree).platform_output.accesskit_update.unwrap();
+        let node = &update
+            .nodes
+            .iter()
+            .find(|(node_id, _)| *node_id == id)
+            .unwrap()
+            .1;
+        assert_eq!(node.label(), Some(expected));
+    }
+}

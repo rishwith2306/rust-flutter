@@ -70,30 +70,29 @@ impl StatelessWidget for ActionChip {
             Some(icon) => format!("{icon}  {}", self.label),
             None => self.label.clone(),
         };
-        let font = FontId::proportional(14.0);
-        let width = context.egui().fonts_mut(|fonts| {
-            fonts
-                .layout_no_wrap(label.clone(), font.clone(), foreground)
-                .size()
-                .x
-        });
+        let font_size = super::chip_size::font_size(context);
+        let font = FontId::proportional(font_size);
+        let size_label = label.clone();
         let callback = self.on_pressed.clone();
-        let chip = GestureButton::new(
+        let mut chip = GestureButton::new(
             &self.binding,
             egui::RichText::new(label).font(font).color(foreground),
             move || callback(),
         )
-        .size(egui::vec2((width + 24.0).max(64.0), 32.0))
+        .size(egui::vec2(64.0, 32.0))
         .fill(fill)
         .stroke(Stroke::new(1.0_f32, outline))
         .corner_radius(egui::CornerRadius::same(8))
         .enabled(self.enabled)
         .accessibility_role(GestureSemanticRole::Button)
-        .accessibility_label(self.label.clone())
-        .into_widget();
-        match &self.tooltip {
-            Some(message) => Tooltip::new(chip, message.clone()).into_widget(),
-            None => chip,
+        .accessibility_label(self.label.clone());
+        if let Some(tooltip) = &self.tooltip
+            && tooltip != &self.label
+        {
+            chip = chip.accessibility_hint(tooltip.clone());
         }
+        let chip = chip.into_widget();
+        let chip = super::chip_size::sized_chip(size_label, 64.0, font_size, chip);
+        Tooltip::new(chip, self.tooltip.clone().unwrap_or_default()).into_widget()
     }
 }

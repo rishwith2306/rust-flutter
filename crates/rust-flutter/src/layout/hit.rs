@@ -34,11 +34,19 @@ impl LayoutBox {
         HitTestResult { path, absorbed }
     }
     fn hit_path(&self, point: Pos2, offset: Vec2, result: &mut Vec<HitTestEntry>) -> bool {
-        if self.offstage {
+        if self.offstage || self.ignore_pointer {
             return false;
         }
         if !(point.x >= 0.0 && point.y >= 0.0 && point.x < self.size.x && point.y < self.size.y) {
             return false;
+        }
+        if self.absorb_pointer {
+            result.push(HitTestEntry {
+                id: self.id,
+                local_position: point,
+                offset,
+            });
+            return true;
         }
         let child_hit = self.children.iter().rev().any(|child| {
             child

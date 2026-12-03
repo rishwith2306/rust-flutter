@@ -30,6 +30,7 @@ use std::{
 
 type UnknownCupertinoRouteBuilder = dyn Fn(&BuildContext, &str) -> Widget;
 
+mod segment_size;
 mod sliding_segmented;
 pub use sliding_segmented::{CupertinoSlidingSegment, CupertinoSlidingSegmentedControl};
 mod action_sheet;
@@ -631,6 +632,8 @@ impl CupertinoListTile {
                 .expect("valid Cupertino list tile tap gesture")
                 .behavior(HitTestBehavior::Opaque)
                 .into_widget(tile);
+        } else {
+            tile = GestureDetector::passive().into_widget(tile);
         }
         Ok(semantics.into_widget(tile))
     }
@@ -1374,11 +1377,13 @@ impl<T: Clone + PartialEq + 'static> CupertinoSegmentedControl<T> {
         })
     }
 
+    /// Sets a preferred minimum width for each option, subject to parent constraints.
     pub fn segment_width(mut self, width: f32) -> Self {
         self.width = width;
         self
     }
 
+    /// Sets the preferred minimum height, subject to parent constraints.
     pub fn height(mut self, height: f32) -> Self {
         self.height = height;
         self
@@ -1402,6 +1407,15 @@ impl<T: Clone + PartialEq + 'static> StatelessWidget for CupertinoSegmentedContr
     fn build(&self, context: &BuildContext) -> Widget {
         let control = &self.0;
         let theme = CupertinoThemeData::of(context).unwrap_or_default();
+        let direction =
+            Directionality::of(context).expect("segmented control resolves direction during build");
+        let font_size = segment_size::font_size(context);
+        let preferred_width = (control.width as f64 * control.segments.len() as f64) as f32;
+        let labels = control
+            .segments
+            .iter()
+            .map(|segment| segment.label.clone())
+            .collect();
         let selected = control.selected.clone();
         let on_changed = control.on_changed.clone();
         let mut children = Vec::with_capacity(control.segments.len());
@@ -1412,15 +1426,17 @@ impl<T: Clone + PartialEq + 'static> StatelessWidget for CupertinoSegmentedContr
             let callback = on_changed.clone();
             let button = GestureButton::new(
                 &control.binding,
-                egui::RichText::new(segment.label.clone()).color(if segment.enabled {
-                    if is_selected {
-                        Color32::WHITE
+                egui::RichText::new(segment.label.clone())
+                    .font(egui::FontId::proportional(font_size))
+                    .color(if segment.enabled {
+                        if is_selected {
+                            Color32::WHITE
+                        } else {
+                            theme.primary_color
+                        }
                     } else {
-                        theme.primary_color
-                    }
-                } else {
-                    theme.disabled_color
-                }),
+                        theme.disabled_color
+                    }),
                 move || {
                     if value != selected_value {
                         callback(value.clone());
@@ -1435,25 +1451,43 @@ impl<T: Clone + PartialEq + 'static> StatelessWidget for CupertinoSegmentedContr
                 theme.scaffold_background_color
             })
             .corner_radius(egui::CornerRadius::same(6))
+            .accessibility_role(GestureSemanticRole::RadioButton)
+            .accessibility_label(segment.label.clone())
+            .accessibility_selected(is_selected)
             .paint_content(move |painter, bounds| {
                 if index > 0 {
+                    let (top, bottom) = if direction == TextDirection::Rtl {
+                        (bounds.right_top(), bounds.right_bottom())
+                    } else {
+                        (bounds.left_top(), bounds.left_bottom())
+                    };
                     painter.line_segment(
-                        [bounds.left_top(), bounds.left_bottom()],
+                        [top, bottom],
                         Stroke::new(0.5_f32, theme.primary_color.gamma_multiply(0.45)),
                     );
                 }
             });
-            children.push(FlexItem::fixed(button.into_widget()));
+            children.push(FlexItem::expanded(
+                segment_size::clip_option(button.into_widget()),
+                1,
+            ));
         }
         let mut row = FlexStyle::new(Axis::Horizontal);
-        row.cross_alignment = CrossAxisAlignment::Center;
+        row.text_direction = direction;
+        row.cross_alignment = CrossAxisAlignment::Stretch;
         let content = Widget::flex(row, children);
-        DecoratedBox::new(BoxDecoration {
+        let decorated = DecoratedBox::new(BoxDecoration {
             color: theme.scaffold_background_color,
             border: Stroke::new(1.0_f32, theme.primary_color.gamma_multiply(0.45)),
             corner_radius: egui::CornerRadius::same(6),
         })
-        .into_widget(content)
+        .into_widget(content);
+        segment_size::sized(
+            labels,
+            font_size,
+            Vec2::new(preferred_width, control.height),
+            decorated,
+        )
     }
 }
 

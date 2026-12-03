@@ -44,7 +44,8 @@ Flutter's skipped paint traversal: callback work and side effects still occur,
 so hiding is not a performance optimization. Paint through the supplied UI and
 its painter; drawing through a separate global painter can bypass that clip.
 Nested retained trees inherit the hidden tag. Desktop AccessKit containers are
-marked hidden, and hidden GestureButton accessibility click requests are ignored.
+marked hidden, and hidden GestureButton, slider, and Cupertino sliding segment
+accessibility actions are ignored.
 These metadata tests do not establish VoiceOver or TalkBack runtime parity.
 
 Thirteen headless tests cover geometry, pure queries, keyed state and disposal,

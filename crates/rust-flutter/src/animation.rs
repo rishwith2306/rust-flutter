@@ -19,8 +19,8 @@ use std::time::Duration;
 pub use transitions::{AlignTransition, DecoratedBoxTransition, SizeTransition, SlideTransition};
 pub use tweens::{
     Animatable, AnimationDrive, CallbackAnimatable, ChainedAnimatable, ConstantTween, CurveTween,
-    DrivenAnimation, SequenceItem, TweenSequence, ValueTween, WeakCurveTween, WeakDrivenAnimation,
-    WeakValueTween,
+    DrivenAnimation, FlippedTweenSequence, IntTween, ReverseTween, SequenceItem, StepTween,
+    TweenSequence, ValueTween, WeakCurveTween, WeakDrivenAnimation, WeakValueTween,
 };
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Curve {
